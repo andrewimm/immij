@@ -1,5 +1,6 @@
 import AppKit
 import ImmijCore
+import Metal
 import SwiftUI
 import Testing
 @testable import Immij
@@ -313,5 +314,76 @@ import Testing
         let impossible = ExportJob(sprite: plain, format: .tiles, frame: 0, scale: 1, sheet: .init())
         #expect(!impossible.outputSize.isValid)
         #expect(throws: (any Error).self) { try impossible.files(name: "x") }
+    }
+
+    /// Its own settings, so the test can't disturb anyone's.
+    func gridEditor(_ suite: String, tiles: Bool) -> (Editor, UserDefaults) {
+        let defaults = UserDefaults(suiteName: suite)!
+        var sprite = Sprite(size: PixelSize(32, 32))
+        if tiles { sprite.addTileLayer(tileSize: PixelSize(8, 8)) }
+        return (Editor(document: SpriteDocument(sprite: sprite), viewDefaults: defaults), defaults)
+    }
+
+    @Test func gridsTurnOffSeparatelyAndAreRemembered() {
+        let suite = "grids-\(UUID().uuidString)"
+        let (e, defaults) = gridEditor(suite, tiles: true)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(e.isTileLayer && e.stageGridSize == PixelSize(8, 8) && e.showsPaneGrid && e.showsStagePixels && e.showsPanePixels)
+        e.showsStageGrid = false
+        #expect(e.stageGridSize == nil && e.showsPaneGrid && e.showsStagePixels && e.showsPanePixels, "only the stage's lines")
+        e.showsPanePixels = false
+        let (again, _) = gridEditor(suite, tiles: true)
+        #expect(again.stageGridSize == nil && !again.showsPanePixels && again.showsPaneGrid)
+    }
+
+    @Test func tileAndPixelLayersKeepTheirOwnStageGrid() {
+        let suite = "grids-\(UUID().uuidString)"
+        let (e, defaults) = gridEditor(suite, tiles: true)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        e.selectLayer(e.sprite.layers[0].id)
+        #expect(!e.isTileLayer && e.stageGridSize == nil, "off until asked for on pixel layers")
+        e.tileSize = 16
+        e.showsStageGrid = true
+        #expect(e.stageGridSize == PixelSize(16, 16))
+        e.showsStageGrid = false
+        e.selectLayer(e.sprite.layers[1].id)
+        #expect(e.stageGridSize == PixelSize(8, 8), "and turning that off leaves the tile grid alone")
+    }
+
+    @Test func hidingAllGridsRemembersWhichWereOn() {
+        let suite = "grids-\(UUID().uuidString)"
+        let (e, defaults) = gridEditor(suite, tiles: true)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        e.showsPaneGrid = false
+        e.showsGrids = false
+        #expect(e.stageGridSize == nil && !e.showsStagePixels && !e.showsPanePixels)
+        e.showsGrids = true
+        #expect(e.stageGridSize != nil && !e.showsPaneGrid && e.showsStagePixels)
+        e.showsGrids = false
+        e.showsPanePixels = true
+        #expect(e.showsGrids && e.showsPanePixels && e.stageGridSize == nil, "asking for one shows just that one")
+    }
+
+    /// The lines themselves, not just the settings.
+    @Test func hiddenGridsDrawNothing() throws {
+        let scene = RenderScene(size: PixelSize(32, 32), layers: [], palette: .dmg, isIndexZeroTransparent: false)
+        func render(_ overlay: RenderOverlay) -> Set<[UInt8]> {
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.pixelFormat, width: 256, height: 256, mipmapped: false)
+            d.usage = .renderTarget
+            d.storageMode = .shared
+            let t = Renderer.device.makeTexture(descriptor: d)!
+            let pass = MTLRenderPassDescriptor()
+            pass.colorAttachments[0].texture = t
+            pass.colorAttachments[0].loadAction = .clear
+            pass.colorAttachments[0].storeAction = .store
+            Renderer.render(scene, overlay: overlay, viewport: RenderViewport(origin: .zero, scale: 8, contentScale: 1, isDark: false),
+                            layers: TextureStack(), pass: pass, present: nil)!.waitUntilCompleted()
+            var out = [UInt8](repeating: 0, count: 256 * 256 * 4)
+            out.withUnsafeMutableBytes { t.getBytes($0.baseAddress!, bytesPerRow: 1024, from: MTLRegionMake2D(0, 0, 256, 256), mipmapLevel: 0) }
+            return Set(stride(from: 0, to: out.count, by: 4).map { Array(out[$0..<($0 + 4)]) })
+        }
+        #expect(render(RenderOverlay()).count == 1)
+        #expect(render(RenderOverlay(pixelGrid: true)).count > 1)
+        #expect(render(RenderOverlay(tileSize: PixelSize(8, 8))).count > 1)
     }
 }

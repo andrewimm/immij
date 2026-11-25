@@ -57,8 +57,18 @@ struct EditorCommands: Commands {
             Button("Actual Size") { editor?.activeCanvas?.zoomActual() }.keyboardShortcut("1")
             Button("Zoom to Fit") { editor?.activeCanvas?.zoomToFit() }.keyboardShortcut("0")
             Divider()
-            toggle("Pixel Grid", \.showsPixelGrid).keyboardShortcut("'")
-            toggle("Tile Grid", \.showsTileGrid).keyboardShortcut("'", modifiers: [.command, .shift])
+            toggle("Show Grids", \.showsGrids).keyboardShortcut("'")
+            Menu("Stage") {
+                toggle(editor?.isTileLayer == true ? "Tile Grid" : "Guide Grid", \.showsStageGrid)
+                    .keyboardShortcut("'", modifiers: [.command, .shift])
+                toggle("Pixel Grid", \.showsStagePixels)
+            }
+            Menu("Tile Pane") {
+                toggle("Tile Grid", \.showsPaneGrid).keyboardShortcut("'", modifiers: [.command, .option])
+                toggle("Pixel Grid", \.showsPanePixels)
+            }
+            .disabled(editor?.isTileLayer != true)
+            Divider()
             toggle("Onion Skin", \.showsOnionSkin).keyboardShortcut("o", modifiers: [.command, .option])
             toggle("Timeline", \.showsTimeline).keyboardShortcut("t", modifiers: [.command, .option])
             Divider()

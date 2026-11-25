@@ -191,9 +191,8 @@ final class CanvasView: MTKView, SpriteDisplay, NSUserInterfaceValidations {
         guard let pass = currentRenderPassDescriptor, let drawable = currentDrawable else { return }
         if pane == .tile { drawTile(pass, drawable); return }
         var overlay = RenderOverlay()
-        overlay.pixelGrid = editor.showsPixelGrid
-        overlay.tileSize = editor.isTileLayer ? editor.sprite.tileset?.tileSize
-            : editor.showsTileGrid ? PixelSize(editor.tileSize, editor.tileSize) : nil
+        overlay.pixelGrid = editor.showsStagePixels
+        overlay.tileSize = editor.stageGridSize
         overlay.highlight = editor.tileHighlight
         overlay.selection = editor.selection
         overlay.phase = phase
@@ -215,10 +214,10 @@ final class CanvasView: MTKView, SpriteDisplay, NSUserInterfaceValidations {
     private func drawTile(_ pass: MTLRenderPassDescriptor, _ drawable: any CAMetalDrawable) {
         let shown = editor.tileScene
         var overlay = RenderOverlay()
-        overlay.pixelGrid = editor.showsPixelGrid
+        overlay.pixelGrid = editor.showsPanePixels
         if let shown, shown.scene.size != shown.focus.size {
             overlay.focus = shown.focus
-            overlay.tileSize = shown.focus.size
+            if editor.showsPaneGrid { overlay.tileSize = shown.focus.size }
         }
         if let p = tileHover, let shown, editor.tileIndex > 0, !isSpaceDown, !editor.isStroking, editor.tool.usesBrush || editor.tool.drawsColor {
             overlay.cursor = Raster.brushRect(at: PixelPoint(p.x + shown.focus.x, p.y + shown.focus.y), size: editor.tool.usesBrush ? editor.brushSize : 1)

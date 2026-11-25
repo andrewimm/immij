@@ -42,17 +42,17 @@ struct ToolOptions: View {
                 // Not fixedSize: at the minimum-width probe that wraps per character and inflates the window.
                 Text(hint).font(.caption).foregroundStyle(.secondary).lineLimit(3).layoutPriority(1)
             }
-            if !editor.isTileLayer {
-                Divider()
-                HStack {
-                    Toggle("Tile grid", isOn: $editor.showsTileGrid)
-                    Spacer()
-                    Picker("Tile size", selection: $editor.tileSize) {
+            Divider()
+            HStack {
+                Toggle("Stage grid", isOn: $editor.showsStageGrid)
+                Spacer()
+                if !editor.isTileLayer {
+                    Picker("Grid size", selection: $editor.tileSize) {
                         ForEach([8, 16, 24, 32, 48, 64], id: \.self) { Text("\($0)").tag($0) }
                     }
                     .labelsHidden()
                     .fixedSize()
-                    .disabled(!editor.showsTileGrid)
+                    .disabled(!editor.showsStageGrid)
                 }
             }
             if editor.showsOnionSkin {

@@ -69,8 +69,14 @@ final class Editor {
     var activePane = Pane.stage
     @ObservationIgnored var isPointerInTilePane = false { didSet { if isPointerInTilePane != oldValue { notifyDisplays() } } }
 
-    var showsPixelGrid = true { didSet { notifyDisplays() } }
-    var showsTileGrid = false { didSet { notifyDisplays() } }
+    var grids: Grids {
+        didSet {
+            grids.save(viewDefaults)
+            notifyDisplays()
+        }
+    }
+    var hidesGrids = false { didSet { notifyDisplays() } }
+    @ObservationIgnored private let viewDefaults: UserDefaults
     var tileSize = 8 { didSet { notifyDisplays() } }
     var showsOnionSkin = false { didSet { notifyDisplays() } }
     var onionBefore = 1 { didSet { notifyDisplays() } }
@@ -97,8 +103,10 @@ final class Editor {
     @ObservationIgnored private var playback: Task<Void, Never>?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
 
-    init(document: SpriteDocument) {
+    init(document: SpriteDocument, viewDefaults: UserDefaults = .standard) {
         self.document = document
+        self.viewDefaults = viewDefaults
+        grids = Grids.load(viewDefaults)
         let sprite = document.sprite
         self.sprite = sprite
         layerID = sprite.layers.last!.id

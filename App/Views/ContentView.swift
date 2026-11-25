@@ -58,8 +58,8 @@ struct ContentView: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItemGroup {
-            Toggle("Pixel Grid", systemImage: "grid", isOn: $editor.showsPixelGrid)
-                .help("Show the pixel grid when zoomed in")
+            Menu("Grids", systemImage: "grid") { GridToggles(editor: editor) }
+                .help("Choose which grids to show")
             Toggle("Onion Skin", systemImage: "square.2.layers.3d", isOn: $editor.showsOnionSkin)
                 .help("Show neighboring frames as ghosts")
                 .disabled(editor.sprite.frames.count < 2)
@@ -130,6 +130,26 @@ struct EditorArea: View {
                         .onGeometryChange(for: Double.self) { $0.size.height } action: { timelineHeight = $0 }
                 }
             }
+    }
+}
+
+/// For the toolbar; the View menu has the same choices with shortcuts.
+struct GridToggles: View {
+    @Bindable var editor: Editor
+
+    var body: some View {
+        Toggle("Show Grids", isOn: $editor.showsGrids)
+        Divider()
+        Section("Stage") {
+            Toggle(editor.isTileLayer ? "Tile Grid" : "Guide Grid", isOn: $editor.showsStageGrid)
+            Toggle("Pixel Grid", isOn: $editor.showsStagePixels)
+        }
+        if editor.isTileLayer {
+            Section("Tile Pane") {
+                Toggle("Tile Grid", isOn: $editor.showsPaneGrid)
+                Toggle("Pixel Grid", isOn: $editor.showsPanePixels)
+            }
+        }
     }
 }
 
