@@ -10,18 +10,18 @@ struct FrameTimeline: View {
     }
 
     private func controls(isCompact: Bool) -> some View {
-        HStack(spacing: 14) {
+        HStack(spacing: isCompact ? 8 : 14) {
             Button("Previous Frame", systemImage: "backward.frame.fill") { editor.stepFrame(-1) }.help("Previous frame (,)")
             Button(editor.isPlaying ? "Pause" : "Play", systemImage: editor.isPlaying ? "pause.fill" : "play.fill") { editor.togglePlayback() }
                 .help("Play in the preview (Return)")
             Button("Next Frame", systemImage: "forward.frame.fill") { editor.stepFrame(1) }.help("Next frame (.)")
-            FrameCounter(editor: editor)
-            Spacer()
+            FrameCounter(editor: editor).fixedSize()
+            Spacer(minLength: 0)
             HStack(spacing: 4) {
                 TextField("Duration", value: duration, format: .number)
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.trailing)
-                    .frame(width: 60)
+                    .frame(width: isCompact ? 48 : 60)
                 Text("ms").foregroundStyle(.secondary).fixedSize()
             }
             if !isCompact {
