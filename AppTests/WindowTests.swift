@@ -103,4 +103,25 @@ import Testing
         try key(right, 124, .option)
         #expect(editor.sprite == before, "nor an arrow for other tools")
     }
+
+    /// Contents wider than the window push both sidebars out of view.
+    @Test func everythingFitsTheSmallestWindow() async {
+        func split(_ v: NSView) -> NSSplitView? { (v as? NSSplitView) ?? v.subviews.lazy.compactMap(split).first }
+        for tiles in [false, true] {
+            var sprite = Sprite(size: PixelSize(160, 112))
+            if tiles { sprite.addTileLayer(tileSize: PixelSize(8, 8)) }
+            let w = window(NSHostingView(rootView: ContentView(document: SpriteDocument(sprite: sprite), name: "x")))
+            w.setContentSize(NSSize(width: 870, height: 600))
+            try? await Task.sleep(for: .milliseconds(700))
+            let size = split(w.contentView!)?.frame.size
+            #expect(size?.width ?? 9999 <= 870 && size?.height ?? 9999 <= 640, "tiles \(tiles): \(String(describing: size))")
+            // The panes sit side by side, inside the window, each with room to work.
+            func canvases(_ v: NSView) -> [CanvasView] { (v as? CanvasView).map { [$0] } ?? v.subviews.flatMap(canvases) }
+            let panes = canvases(w.contentView!).map { ($0.pane, $0.convert($0.bounds, to: nil)) }.sorted { $0.1.minX < $1.1.minX }
+            #expect(panes.map(\.0) == (tiles ? [.tile, .stage] : [.stage]))
+            for (pane, r) in panes { #expect(r.minX >= 0 && r.maxX <= 870 && r.width >= 150 && r.height >= 400, "\(pane) \(r)") }
+            if panes.count == 2 { #expect(panes[0].1.maxX <= panes[1].1.minX, "panes overlap") }
+            w.close()
+        }
+    }
 }

@@ -42,17 +42,17 @@ struct ToolOptions: View {
                 Text(hint).font(.caption).foregroundStyle(.secondary).lineLimit(3).layoutPriority(1)
             }
             if !editor.isTileLayer {
-            Divider()
-            HStack {
-                Toggle("Tile grid", isOn: $editor.showsTileGrid)
-                Spacer()
-                Picker("Tile size", selection: $editor.tileSize) {
-                    ForEach([8, 16, 24, 32, 48, 64], id: \.self) { Text("\($0)").tag($0) }
+                Divider()
+                HStack {
+                    Toggle("Tile grid", isOn: $editor.showsTileGrid)
+                    Spacer()
+                    Picker("Tile size", selection: $editor.tileSize) {
+                        ForEach([8, 16, 24, 32, 48, 64], id: \.self) { Text("\($0)").tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .disabled(!editor.showsTileGrid)
                 }
-                .labelsHidden()
-                .fixedSize()
-                .disabled(!editor.showsTileGrid)
-            }
             }
             if editor.showsOnionSkin {
                 StepperRow(title: "Onion before", value: $editor.onionBefore, range: 0...4)

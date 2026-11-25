@@ -9,35 +9,48 @@ struct FrameTimeline: View {
         Binding { editor.sprite.frames[editor.frameIndex].durationMS } set: { editor.setDuration($0) }
     }
 
-    var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 14) {
-                Button("Previous Frame", systemImage: "backward.frame.fill") { editor.stepFrame(-1) }.help("Previous frame (,)")
-                Button(editor.isPlaying ? "Pause" : "Play", systemImage: editor.isPlaying ? "pause.fill" : "play.fill") { editor.togglePlayback() }
-                    .help("Play in the preview (Return)")
-                Button("Next Frame", systemImage: "forward.frame.fill") { editor.stepFrame(1) }.help("Next frame (.)")
-                FrameCounter(editor: editor)
-                Spacer()
-                HStack(spacing: 4) {
-                    TextField("Duration", value: duration, format: .number)
-                        .textFieldStyle(.roundedBorder)
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 60)
-                    Text("ms").foregroundStyle(.secondary)
-                }
+    private func controls(isCompact: Bool) -> some View {
+        HStack(spacing: 14) {
+            Button("Previous Frame", systemImage: "backward.frame.fill") { editor.stepFrame(-1) }.help("Previous frame (,)")
+            Button(editor.isPlaying ? "Pause" : "Play", systemImage: editor.isPlaying ? "pause.fill" : "play.fill") { editor.togglePlayback() }
+                .help("Play in the preview (Return)")
+            Button("Next Frame", systemImage: "forward.frame.fill") { editor.stepFrame(1) }.help("Next frame (.)")
+            FrameCounter(editor: editor)
+            Spacer()
+            HStack(spacing: 4) {
+                TextField("Duration", value: duration, format: .number)
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 60)
+                Text("ms").foregroundStyle(.secondary)
+            }
+            if !isCompact {
                 Button("Apply to All") { editor.setDurationForAll(duration.wrappedValue) }
                     .labelStyle(.titleOnly)
                     .font(.callout)
                     .help("Use this duration for every frame")
-                Divider().frame(height: 16)
-                Button("Add Frame", systemImage: "plus") { editor.addFrame(duplicating: false) }.help("Add a blank frame")
-                Button("Duplicate Frame", systemImage: "plus.square.on.square") { editor.addFrame(duplicating: true) }.help("Duplicate this frame")
-                Button("Delete Frame", systemImage: "trash") { editor.deleteFrame() }
-                    .help("Delete this frame")
-                    .disabled(editor.sprite.frames.count < 2)
             }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
+            Divider().frame(height: 16)
+            Button("Add Frame", systemImage: "plus") { editor.addFrame(duplicating: false) }.help("Add a blank frame")
+            Button("Duplicate Frame", systemImage: "plus.square.on.square") { editor.addFrame(duplicating: true) }.help("Duplicate this frame")
+            Button("Delete Frame", systemImage: "trash") { editor.deleteFrame() }
+                .help("Delete this frame")
+                .disabled(editor.sprite.frames.count < 2)
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            // Beside the inspector, SwiftUI turns any minimum width here into a much larger one
+            // for the window's contents, which then spill out of it. So claim none.
+            ViewThatFits(in: .horizontal) {
+                controls(isCompact: false)
+                controls(isCompact: true)
+            }
+            .frame(minWidth: 0, maxWidth: .infinity)
+            .clipped()
 
             ScrollViewReader { proxy in
                 ScrollView(.horizontal) {

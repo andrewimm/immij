@@ -43,6 +43,17 @@ run `lsregister -u` on the copy afterwards, or Finder may open documents with on
 - Index 0 is see-through in layers. Per sprite, it exports as transparent or as palette entry 0.
 - No layer opacity or blending, so flattened art is always losslessly indexed.
 
+## Tiles
+
+A tile is to the stage what a color is to a sprite. A tile layer holds a map of cells, each a
+tile number plus flips; one tileset per document is shared by every tile layer; tile 0 is empty.
+Where you draw decides what you do: pixels in the tile pane, whole tiles on the stage. With Draw
+on Stage, pixels drawn on the stage are written back through the map into the tiles.
+
+Every stroke targets an `Editor.Surface`. Map strokes run the pixel tools on a grid-sized mask.
+Tile layers are expanded to pixels on the CPU for frames on screen; looking tiles up in the
+shader instead is the next step if big stages need it (2048² redraws in 9 ms, 4096² in about 30).
+
 ## `.immij` format
 
 A package folder:
@@ -50,9 +61,11 @@ A package folder:
     manifest.json   version, size, layers (bottom to top), frames with durations, cel list
     palette.json    { "name", "colors": ["#RRGGBB", ...] }
     cels/*.png      8-bit indexed PNG per non-blank layer/frame pair, full canvas size
+    tileset.png     every tile in one 8-bit indexed PNG (version 3)
+    maps/*.csv      tile numbers for a layer and frame; `h` and `v` mark flips (version 3)
     tracing/*       the picture being traced, original bytes (version 2)
 
-Files are stamped with the oldest version that can hold them: 1, or 2 with a tracing.
+Files are stamped with the oldest version that can hold them: 1, 2 with a tracing, 3 with tiles.
 
 ## Memory rules
 

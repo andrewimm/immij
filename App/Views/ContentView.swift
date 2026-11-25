@@ -80,7 +80,6 @@ struct EditorArea: View {
     @Bindable var editor: Editor
     @State private var timelineHeight = 0.0
     @State private var toolsWidth = 0.0
-    @State private var width = 800.0
     @SceneStorage("tilePaneWidth") private var tilePaneWidth = 330.0
 
     private var stage: some View {
@@ -91,15 +90,18 @@ struct EditorArea: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            if editor.isTileLayer {
-                TilePane(editor: editor, bottomInset: editor.showsTimeline ? timelineHeight : 0)
-                    .frame(width: tilePaneWidth)
-                PaneDivider(width: $tilePaneWidth, available: width)
+        // Takes the space it's given and claims no minimum; see FrameTimeline.
+        GeometryReader { space in
+            HStack(spacing: 0) {
+                if editor.isTileLayer {
+                    let available = space.size.width
+                    TilePane(editor: editor, bottomInset: editor.showsTimeline ? timelineHeight : 0)
+                        .frame(width: min(tilePaneWidth, max(180, available - 220)))
+                    PaneDivider(width: $tilePaneWidth, available: available)
+                }
+                stage
             }
-            stage
         }
-        .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
             .overlay(alignment: .leading) {
                 ToolPalette(editor: editor)
                     .padding(12)
