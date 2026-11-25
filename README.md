@@ -1,0 +1,71 @@
+# Immij
+
+A palette-indexed pixel art editor for macOS 26, in Swift 6, SwiftUI and Metal.
+
+## Build
+
+    brew install xcodegen          # once
+    xcodegen generate              # makes Immij.xcodeproj from project.yml
+    open Immij.xcodeproj
+
+## Install and upgrade
+
+    scripts/install.sh
+
+Tests, builds, checks and installs to `/Applications`, or upgrades what's there. Quit Immij
+first. The previous version goes to the Trash, so putting it back undoes an upgrade.
+
+For a release, bump `MARKETING_VERSION` in `project.yml`; the build number is stamped for you.
+When the file format changes, bump `SpriteFile.currentVersion` and keep reading older versions:
+an older app refuses a newer document rather than damaging it.
+
+## Tests
+
+`swift test --package-path Core` for the model and codecs, and the Immij scheme's
+Test action for the editor and GPU renderer.
+
+## Layout
+
+- `Core/` is a UI-free Swift package: sprite model, rasterisation, codecs, file format.
+- `App/Render/` is the Metal renderer. Layers are 8-bit index textures; the fragment shader
+  composites them and looks up the palette, so recolouring never rewrites pixels.
+- `App/Editor/` is document and editing state. All edits go through `Editor.commit`.
+- `App/Views/` is the interface.
+- `Extensions/` holds the Finder thumbnail and Quick Look extensions: thin wrappers over
+  `FinderPreview` and `SpriteReader` in Core, which never decode more than they show.
+
+Test builds register themselves as `.immij` handlers. Build them with `IMMIJ_BUNDLE_ID=...` and
+run `lsregister -u` on the copy afterwards, or Finder may open documents with one.
+
+## Model
+
+- Every pixel is a palette index (up to 256 colors). Colors are opaque.
+- Index 0 is see-through in layers. Per sprite, it exports as transparent or as palette entry 0.
+- No layer opacity or blending, so flattened art is always losslessly indexed.
+
+## `.immij` format
+
+A package folder:
+
+    manifest.json   version, size, layers (bottom to top), frames with durations, cel list
+    palette.json    { "name", "colors": ["#RRGGBB", ...] }
+    cels/*.png      8-bit indexed PNG per non-blank layer/frame pair, full canvas size
+    tracing/*       the picture being traced, original bytes (version 2)
+
+Files are stamped with the oldest version that can hold them: 1, or 2 with a tracing.
+
+## Memory rules
+
+- Undo stores compressed XOR deltas (`SpriteDelta`), never sprite copies; 500 levels.
+- Pixels exist once on the CPU and once on the GPU. Canvas and preview share a `TextureStack`.
+- Metal views are the size of what's on screen, never the size of the art.
+- Thumbnails are at most 88 px and sampled directly from cels.
+- Blank cels aren't stored or uploaded.
+- Profile with the display awake: SwiftUI defers releasing windows that can't be seen.
+
+## Roadmap
+
+1. Ruler guides: positions in the manifest, drawn as another shader overlay.
+2. Animation tags (named frame ranges), carried into the spritesheet JSON.
+3. Game Boy / GBC export: 2bpp tiles, deduplicated tilemaps, RGB555 palettes, with per-tile
+   4-color checks. The tile grid and indexed model are already what this needs.
