@@ -50,6 +50,10 @@ tile number plus flips; one tileset per document is shared by every tile layer; 
 Where you draw decides what you do: pixels in the tile pane, whole tiles on the stage. With Draw
 on Stage, pixels drawn on the stage are written back through the map into the tiles.
 
+Convert to Tiles cuts a pixel layer along the grid, reusing identical and mirrored pieces; it
+reproduces the layer exactly or is refused. Tileset + Map exports an indexed PNG (tile N is
+square N, the empty tile first) with Tiled JSON (`.tmj`) or CSV maps. Pixel layers aren't in it.
+
 Every stroke targets an `Editor.Surface`. Map strokes run the pixel tools on a grid-sized mask.
 Tile layers are expanded to pixels on the CPU for frames on screen; looking tiles up in the
 shader instead is the next step if big stages need it (2048² redraws in 9 ms, 4096² in about 30).

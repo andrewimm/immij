@@ -22,7 +22,7 @@ struct FrameTimeline: View {
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.trailing)
                     .frame(width: 60)
-                Text("ms").foregroundStyle(.secondary)
+                Text("ms").foregroundStyle(.secondary).fixedSize()
             }
             if !isCompact {
                 Button("Apply to All") { editor.setDurationForAll(duration.wrappedValue) }

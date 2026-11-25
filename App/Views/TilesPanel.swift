@@ -102,20 +102,28 @@ struct TilePane: View {
         SpriteCanvas(editor: editor, pane: .tile, insets: NSEdgeInsets(top: 0, left: 62, bottom: bottomInset, right: 0))
             .ignoresSafeArea(edges: .vertical)
             .overlay(alignment: .top) {
-                HStack {
-                    Text(editor.tileIndex == 0 ? "No tile selected" : "Tile \(editor.tileIndex)").font(.callout)
-                    Picker("Surroundings", selection: $editor.tileContext) {
-                        Text("Repeating").tag(Editor.TileContext.repeating)
-                        Text("On Stage").tag(Editor.TileContext.stage)
-                        Text("None").tag(Editor.TileContext.none)
+                // The Tiles panel names the tile too, so a narrow pane can leave it out.
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        Text(editor.tileIndex == 0 ? "No tile selected" : "Tile \(editor.tileIndex)").font(.callout).fixedSize()
+                        surroundings
                     }
-                    .labelsHidden().fixedSize()
-                    .help("What to show around the tile. On Stage uses the last cell you placed or picked.")
+                    surroundings
                 }
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .glassEffect()
                 .padding(10)
             }
+    }
+
+    private var surroundings: some View {
+        Picker("Surroundings", selection: $editor.tileContext) {
+            Text("Repeating").tag(Editor.TileContext.repeating)
+            Text("On Stage").tag(Editor.TileContext.stage)
+            Text("None").tag(Editor.TileContext.none)
+        }
+        .labelsHidden().fixedSize()
+        .help("What to show around the tile. On Stage uses the last cell you placed or picked.")
     }
 }
 
