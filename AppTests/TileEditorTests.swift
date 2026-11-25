@@ -272,4 +272,46 @@ import Testing
         await settle()
         #expect(!editor.isTileLayer && editor.activePane == .stage)
     }
+
+    @Test func convertingALayerIsLosslessAndOneUndo() throws {
+        editor.selectLayer(editor.sprite.layers[0].id)
+        editor.tool = .ellipse
+        editor.foreground = 4
+        stroke([(2, 2), (29, 21)])
+        editor.selectAll()
+        let before = editor.sprite, look = flat
+        let c = try before.tileConversion(of: editor.layerID, tileSize: PixelSize(8, 8), matchingFlips: true)
+        step { editor.convertToTiles(c) }
+        #expect(editor.isTileLayer && flat == look && editor.selection == nil && editor.document.sprite == editor.sprite)
+        editor.tool = .pencil
+        editor.tileIndex = map[0, 0].tile
+        stroke([(0, 0)], in: .tile)
+        #expect(flat != look)
+        undo.undo()
+        undo.undo()
+        #expect(editor.sprite == before && !editor.isTileLayer)
+        undo.redo()
+        #expect(flat == look && editor.isTileLayer)
+    }
+
+    @Test func tileExportsAreCompleteAndConsistent() throws {
+        editor.foreground = 5
+        stroke([(1, 1), (6, 6)], in: .tile)
+        stroke([(1, 1), (30, 20)])
+        step { editor.addFrame(duplicating: true) }
+        step { editor.deleteSelection() }
+        func names(_ f: TileExport.Format, all: Bool) throws -> [String] {
+            try ExportJob(sprite: editor.sprite, format: .tiles, frame: 0, scale: 2, sheet: .init(), mapFormat: f, allFrames: all).files(name: "x").map(\.name)
+        }
+        #expect(try names(.tiled, all: false) == ["x_tiles.png", "x.tmj"])
+        #expect(try names(.tiled, all: true) == ["x_tiles.png", "x_01.tmj", "x_02.tmj"])
+        #expect(try names(.csv, all: true) == ["x_tiles.png", "x_map1_01.csv", "x_map1_02.csv"])
+        let csv = try ExportJob(sprite: editor.sprite, format: .tiles, frame: 0, scale: 1, sheet: .init(), mapFormat: .csv).files(name: "x")[1].data
+        #expect(TileMap(csv: String(decoding: csv, as: UTF8.self), size: PixelSize(4, 3)) == editor.sprite.map(CelKey(layer: editor.layerID, frame: editor.sprite.frames[0].id)))
+        let plain = Sprite(size: PixelSize(8, 8))
+        #expect(!ExportFormat.available(for: plain).contains(.tiles) && ExportFormat.available(for: editor.sprite).contains(.tiles))
+        let impossible = ExportJob(sprite: plain, format: .tiles, frame: 0, scale: 1, sheet: .init())
+        #expect(!impossible.outputSize.isValid)
+        #expect(throws: (any Error).self) { try impossible.files(name: "x") }
+    }
 }

@@ -13,6 +13,18 @@ extension Editor {
         tileCanvas?.zoomToFit()
     }
 
+    func convertToTiles(_ c: TileConversion) {
+        guard sprite.layerIndex(c.layer) != nil else { return }
+        edit("Convert to Tiles") { $0.convert(c) }
+        selectLayer(c.layer)
+        // The selection was in pixels; the stage now works in whole tiles.
+        deselect()
+        if tileIndex == 0, (sprite.tileset?.count ?? 0) > 1 { tileIndex = 1 }
+        if tool == .tracing { tool = .pencil }
+        tileCanvas?.zoomToFit()
+        say("\(c.cells) cells became \(c.newTiles) new tile\(c.newTiles == 1 ? "" : "s")")
+    }
+
     func rasterizeLayer() {
         guard layer.isTiles else { return }
         let id = layerID

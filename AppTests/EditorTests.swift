@@ -157,7 +157,7 @@ import Testing
     @Test func exportsProduceEveryFormat() throws {
         stroke([PixelPoint(1, 1), PixelPoint(9, 9)])
         step { editor.addFrame(duplicating: true) }
-        for format in ExportFormat.allCases {
+        for format in ExportFormat.available(for: editor.sprite) {
             let job = ExportJob(sprite: editor.sprite, format: format, frame: 0, scale: 3, sheet: .init())
             let files = try job.files(name: "x")
             #expect(files.count == (format.isFolder ? 2 : 1))

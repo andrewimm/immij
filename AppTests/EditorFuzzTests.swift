@@ -69,10 +69,11 @@ import Testing
             { if self.ed.sprite.layers.count < 9 { self.ed.addTileLayer(tileSize: PixelSize(4 + self.rnd(6), 4 + self.rnd(6))) } },
             { if (self.ed.sprite.tileset?.count ?? 99) < 30 { self.ed.addTile() } }, { self.ed.duplicateTile() }, { self.ed.removeTile(self.rnd(8)) },
             { self.ed.moveTile(from: self.rnd(8), to: self.rnd(8)) }, { self.ed.makeUnique() }, { self.ed.rasterizeLayer() },
+            { let s = self.ed.sprite; if let c = try? s.tileConversion(of: self.ed.layerID, tileSize: PixelSize(5, 4), matchingFlips: self.rnd(2) == 0) { let look = s.flattened(frame: 0); self.ed.convertToTiles(c); if self.ed.sprite.flattened(frame: 0) != look { self.mismatch = "conversion changed the art" } } },
             { self.ed.drawsOnStage.toggle() }, { self.ed.tileIndex = self.rnd(max(1, self.ed.sprite.tileset?.count ?? 1)) }, { self.ed.stampFlipX.toggle() }, { self.ed.stampFlipY.toggle() },
             { self.ed.tileContext = Editor.TileContext.allCases[self.rnd(3)] }, { self.ed.isPointerInTilePane.toggle() }, { self.ed.hover = self.pt() },
             { if let l = self.ed.sprite.layers.last(where: \.isTiles) { self.ed.selectLayer(l.id) } },
-        ][rnd(15)]()
+        ][rnd(16)]()
         case 38: note("tracing"); [
             { self.ed.setTracing(self.picture, name: "t") }, { self.ed.removeTracing() }, { self.ed.toggleTracing() },
             { self.ed.nudgeTracing(Double(self.rnd(9)) - 4.5, 0.1) },
@@ -89,7 +90,9 @@ import Testing
         }
         undo.endUndoGrouping()
     }
+    var mismatch: String?
     func check() throws {
+        if let mismatch { throw fail(mismatch) }
         let s = ed.sprite
         if s.layerIndex(ed.layerID) == nil { throw fail("layerID dangling") }
         if !s.frames.indices.contains(ed.frameIndex) || !s.frames.indices.contains(ed.previewFrame) { throw fail("frame index") }

@@ -22,6 +22,7 @@ extension FocusedValues {
     @Entry var showCanvasSize: Binding<Bool>?
     @Entry var importTracing: Binding<Bool>?
     @Entry var askTileSize: Binding<Bool>?
+    @Entry var convertToTiles: Binding<Bool>?
 }
 
 struct EditorCommands: Commands {
@@ -30,6 +31,7 @@ struct EditorCommands: Commands {
     @FocusedValue(\.showCanvasSize) private var showCanvasSize
     @FocusedValue(\.importTracing) private var importTracing
     @FocusedValue(\.askTileSize) private var askTileSize
+    @FocusedValue(\.convertToTiles) private var convertToTiles
     @Environment(\.newDocument) private var newDocument
 
     var body: some Commands {
@@ -96,6 +98,7 @@ struct EditorCommands: Commands {
                 Button("Add Tile Layer…") {
                     if let e = editor, let set = e.sprite.tileset { e.addTileLayer(tileSize: set.tileSize) } else { askTileSize?.wrappedValue = true }
                 }
+                Button("Convert to Tiles…") { convertToTiles?.wrappedValue = true }.disabled(editor?.isTileLayer != false)
                 Button("Convert to Pixels") { editor?.rasterizeLayer() }.disabled(editor?.isTileLayer != true)
                 Button("Duplicate Layer") { editor?.duplicateLayer() }.keyboardShortcut("j")
                 Button("Merge Down") { editor?.mergeDown() }.disabled(editor?.canMergeDown != true)

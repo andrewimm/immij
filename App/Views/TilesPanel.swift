@@ -166,3 +166,88 @@ struct TileSizeSheet: View {
         return "The stage will be \(c.width / width) × \(c.height / height) tiles. The tile size is fixed for this document."
     }
 }
+
+/// Shows what converting would produce before doing it.
+struct ConvertToTilesSheet: View {
+    let editor: Editor
+    @Environment(\.dismiss) private var dismiss
+    @State private var width = 8
+    @State private var height = 8
+    @State private var matchesFlips = true
+    @State private var result: Result<TileConversion, any Error>?
+
+    /// Everything the preview depends on.
+    private struct Request: Equatable {
+        let sprite: Sprite, layer: UUID, size: PixelSize, flips: Bool
+    }
+    private var size: PixelSize { editor.sprite.tileset?.tileSize ?? PixelSize(width, height) }
+    private var request: Request { Request(sprite: editor.sprite, layer: editor.layerID, size: size, flips: matchesFlips) }
+    private var conversion: TileConversion? { try? result?.get() }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                LabeledContent("Layer", value: editor.layer.name)
+                if editor.sprite.tileset != nil {
+                    LabeledContent("Tile size", value: "\(size.width) × \(size.height)")
+                } else {
+                    Picker("Tile size", selection: Binding { width == height && [8, 16].contains(width) ? width : 0 } set: { if $0 > 0 { width = $0; height = $0 } }) {
+                        Text("8 × 8").tag(8)
+                        Text("16 × 16").tag(16)
+                        Text("Custom").tag(0)
+                    }
+                    .pickerStyle(.segmented)
+                    TextField("Width", value: $width, format: .number.grouping(.never))
+                    TextField("Height", value: $height, format: .number.grouping(.never))
+                }
+                Toggle("Match mirrored tiles", isOn: $matchesFlips)
+                    .help("Use one tile for mirror images. Turn off if your game can't flip tiles.")
+                LabeledContent("Result") {
+                    switch result {
+                    case nil: ProgressView().controlSize(.small)
+                    case .success(let c): Text(summary(c)).multilineTextAlignment(.trailing)
+                    case .failure(let e): Text(e.localizedDescription).foregroundStyle(.red).multilineTextAlignment(.trailing)
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .scrollDisabled(true)
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Convert") {
+                    if let conversion { editor.convertToTiles(conversion) }
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(conversion == nil)
+            }
+            .padding([.horizontal, .bottom], 20)
+        }
+        .frame(width: 440)
+        .task(id: request) {
+            result = nil
+            let r = request
+            guard Tileset.isValid(r.size) else {
+                result = .failure(TileSizeError())
+                return
+            }
+            // Big layers take a moment; a newer request cancels this one.
+            let done = await Task.detached {
+                Result { try r.sprite.tileConversion(of: r.layer, tileSize: r.size, matchingFlips: r.flips) }
+            }.value
+            if !Task.isCancelled { result = done }
+        }
+    }
+
+    private struct TileSizeError: LocalizedError {
+        var errorDescription: String? { "Tiles can be \(Tileset.sideRange.lowerBound) to \(Tileset.sideRange.upperBound) pixels on a side." }
+    }
+
+    private func summary(_ c: TileConversion) -> String {
+        if c.cells == 0 { return "This layer is empty" }
+        var s = "\(c.cells) cells → \(c.newTiles) new tile\(c.newTiles == 1 ? "" : "s")"
+        if c.mirrored > 0 { s += ", \(c.mirrored) cells mirrored" }
+        return s
+    }
+}

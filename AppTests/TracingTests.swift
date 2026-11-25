@@ -224,7 +224,7 @@ import Testing
             s.setCel(b, for: editor.celKey)
         } }
         func all() throws -> [Data] {
-            try ExportFormat.allCases.flatMap { f in
+            try ExportFormat.available(for: editor.sprite).flatMap { f in
                 try ExportJob(sprite: editor.sprite, format: f, frame: 0, scale: 2, sheet: .init()).files(name: "x").map(\.data)
             }
         }

@@ -368,7 +368,8 @@ func expectedRGBA(_ b: IndexedBitmap, _ p: Palette) -> [UInt8] {
                 s.setMap(m, for: CelKey(layer: l, frame: key.frame))
             case 13 where s.tileset != nil:
                 let n = s.tileset!.count
-                switch rnd(6) {
+                switch rnd(7) {
+                case 6: if let c = try? s.tileConversion(of: layer, tileSize: PixelSize(8, 8), matchingFlips: rnd(2) == 0) { s.convert(c) }
                 case 0: s.setTile(rnd(n), noise(8, 8, colors: max(1, s.palette.count), seed: UInt64(rnd(99))))
                 case 1: s.removeTile(rnd(n))
                 case 2: s.moveTile(from: rnd(n), to: rnd(n))
@@ -835,5 +836,149 @@ func expectedRGBA(_ b: IndexedBitmap, _ p: Palette) -> [UInt8] {
         let d = SpriteDelta(from: a, to: b)
         #expect(d.reverted(from: b) == a && d.applied(to: a) == b)
         #expect(d.byteCount < 4096)
+    }
+}
+
+@Suite struct TileConversions {
+    let tw = PixelSize(8, 8)
+
+    /// A picture assembled from a few shapes, some mirrored, over two frames.
+    func picture(_ size: PixelSize = PixelSize(64, 48)) -> Sprite {
+        var s = Sprite(size: size)
+        s.addFrame(after: 0, duplicating: false)
+        let shapes = (1...4).map { noise(8, 8, colors: 6, seed: UInt64($0)) }
+        var n = 0
+        for f in s.frames {
+            var b = IndexedBitmap(size: size)
+            for y in stride(from: 0, to: size.height, by: 8) {
+                for x in stride(from: 0, to: size.width, by: 8) {
+                    n += 1
+                    if n % 5 == 0 { continue }
+                    var t = shapes[n % 4]
+                    if n % 3 == 0 { t = t.flipped(horizontally: true) }
+                    if n % 7 == 0 { t = t.flipped(horizontally: false) }
+                    b.blit(t, at: PixelPoint(x, y))
+                }
+            }
+            s.setCel(b, for: CelKey(layer: s.layers[0].id, frame: f.id))
+        }
+        return s
+    }
+
+    @Test(arguments: [PixelSize(64, 48), PixelSize(61, 45), PixelSize(5, 3)], [true, false])
+    func isLossless(size: PixelSize, flips: Bool) throws {
+        var s = picture(size)
+        let look = s.frames.indices.map { s.flattened(frame: $0) }
+        let c = try s.tileConversion(of: s.layers[0].id, tileSize: tw, matchingFlips: flips)
+        s.convert(c)
+        #expect(s.frames.indices.map { s.flattened(frame: $0) } == look)
+        #expect(s.layers[0].isTiles && s.cels.isEmpty && s.tileset!.count == c.newTiles + 1)
+        #expect(Set(s.tileset!.tiles).count == s.tileset!.count, "no duplicates")
+        #expect(try SpriteFile.read(wrapper: SpriteFile.wrapper(for: s)) == s)
+    }
+
+    @Test func mirroredPiecesShareATile() throws {
+        let s = picture()
+        let with = try s.tileConversion(of: s.layers[0].id, tileSize: tw, matchingFlips: true)
+        let without = try s.tileConversion(of: s.layers[0].id, tileSize: tw, matchingFlips: false)
+        #expect(with.newTiles == 4 && with.mirrored > 0)
+        #expect(without.newTiles == 16 && without.mirrored == 0)
+        #expect(with.cells == without.cells && with.cells == 96 - 19)
+    }
+
+    @Test func symmetricalTilesAreNotMirrored() throws {
+        var s = Sprite(size: PixelSize(16, 8))
+        var b = IndexedBitmap(size: s.size)
+        for x in [0, 8] { b.drawEllipse(PixelRect(x: x, y: 0, width: 8, height: 8), filled: true, index: 3) }
+        s.setCel(b, for: CelKey(layer: s.layers[0].id, frame: s.frames[0].id))
+        let c = try s.tileConversion(of: s.layers[0].id, tileSize: tw, matchingFlips: true)
+        #expect(c.newTiles == 1 && c.mirrored == 0)
+    }
+
+    @Test func existingTilesAreReused() throws {
+        var s = picture()
+        s.addLayer()
+        let top = s.layers[1].id
+        for f in s.frames { s.setCel(s.cel(CelKey(layer: s.layers[0].id, frame: f.id)), for: CelKey(layer: top, frame: f.id)) }
+        s.convert(try s.tileConversion(of: s.layers[0].id, tileSize: tw, matchingFlips: true))
+        let again = try s.tileConversion(of: top, tileSize: PixelSize(16, 16), matchingFlips: true)
+        #expect(again.newTiles == 0 && again.tiles == 4, "and the document's tile size wins")
+        let look = s.flattened(frame: 1)
+        s.convert(again)
+        #expect(s.flattened(frame: 1) == look)
+    }
+
+    @Test func tooManyTilesIsRefusedWithNothingChanged() throws {
+        var s = Sprite(size: PixelSize(1024, 1024))
+        s.setCel(noise(1024, 1024, colors: 20), for: CelKey(layer: s.layers[0].id, frame: s.frames[0].id))
+        #expect { try s.tileConversion(of: s.layers[0].id, tileSize: PixelSize(4, 4), matchingFlips: true) } throws: {
+            if case TileConversion.Failure.tooMany(_, let limit) = $0 { limit == 4095 } else { false }
+        }
+        s.addTileLayer(tileSize: tw)
+        #expect(throws: TileConversion.Failure.notPixels) { try s.tileConversion(of: s.layers[1].id, tileSize: PixelSize(8, 8), matchingFlips: true) }
+    }
+
+    @Test func blankLayersConvertToEmptyMaps() throws {
+        var s = Sprite(size: PixelSize(16, 16))
+        let c = try s.tileConversion(of: s.layers[0].id, tileSize: tw, matchingFlips: true)
+        s.convert(c)
+        #expect(c.cells == 0 && s.maps.isEmpty && s.tileset?.count == 1 && s.layers[0].isTiles)
+        s.convert(c)
+        #expect(s.layers.count == 1)
+    }
+
+    /// Rebuilds the picture from the exported files using only Tiled's published rules and
+    /// Apple's PNG decoder.
+    func rebuild(_ map: Data, _ png: Data) throws -> (w: Int, h: Int, rgba: [UInt8]) {
+        let m = try #require(try JSONSerialization.jsonObject(with: map) as? [String: Any])
+        func int(_ d: [String: Any], _ k: String) throws -> Int { try #require(d[k] as? Int, "\(k)") }
+        let tw = try int(m, "tilewidth"), th = try int(m, "tileheight"), cols = try int(m, "width"), rows = try int(m, "height")
+        let set = try #require((m["tilesets"] as? [[String: Any]])?.first)
+        #expect(m["type"] as? String == "map" && m["orientation"] as? String == "orthogonal" && m["infinite"] as? Bool == false)
+        let img = try systemDecode(png).rgba
+        let iw = try int(set, "imagewidth"), ih = try int(set, "imageheight"), sc = try int(set, "columns"), first = try int(set, "firstgid")
+        let listed = try int(set, "tilecount")
+        #expect(img.count == iw * ih * 4 && sc * tw == iw && ih % th == 0 && listed == sc * (ih / th))
+        let W = cols * tw, H = rows * th
+        var out = [UInt8](repeating: 0, count: W * H * 4)
+        for layer in try #require(m["layers"] as? [[String: Any]]) where layer["visible"] as? Bool == true {
+            let data = try #require(layer["data"] as? [NSNumber]).map(\.uint32Value)
+            #expect(data.count == cols * rows && layer["type"] as? String == "tilelayer")
+            for (i, g) in data.enumerated() {
+                let h = g & 0x8000_0000 != 0, v = g & 0x4000_0000 != 0, gid = Int(g & 0x0FFF_FFFF)
+                if gid == 0 { continue }
+                let local = gid - first
+                for y in 0..<th { for x in 0..<tw {
+                    let sx = local % sc * tw + (h ? tw - 1 - x : x), sy = local / sc * th + (v ? th - 1 - y : y)
+                    let s = (sy * iw + sx) * 4, d = ((i / cols * th + y) * W + i % cols * tw + x) * 4
+                    if img[s + 3] != 0 { for k in 0..<4 { out[d + k] = img[s + k] } }
+                } }
+            }
+        }
+        return (W, H, out)
+    }
+
+    @Test(arguments: [1, 3, 16, 999], [1, 2])
+    func tiledExportRebuildsThePicture(columns: Int, scale: Int) throws {
+        var s = TileTests().sample(PixelSize(48, 32))
+        s.updateLayer(s.layers[2].id) { $0.isVisible = false; $0.name = "Ünï \"quoted\" / 🌱" }
+        for f in s.frames.indices {
+            let set = s.tileset!
+            let png = PNG.encode(try #require(TileExport.sheet(set, columns: columns, scale: scale)), palette: s.palette, transparent: true)
+            let map = try #require(try TileExport.tiledMap(s, frame: f, name: "n", imageName: "n.png", columns: columns, scale: scale))
+            let got = try rebuild(map, png)
+            var tilesOnly = s
+            tilesOnly.updateLayer(s.layers[0].id) { $0.isVisible = false }
+            #expect(got.rgba == expectedRGBA(tilesOnly.flattened(frame: f).scaled(by: scale), s.palette))
+        }
+    }
+
+    @Test func exportRefusesPicturesThatAreTooBig() throws {
+        var s = Sprite(size: PixelSize(256, 256))
+        s.addTileLayer(tileSize: PixelSize(128, 128))
+        while s.addTile() != nil {}
+        #expect(TileExport.sheetSize(s.tileset!, columns: 16, scale: 1) == PixelSize(4096, 4096))
+        #expect(TileExport.sheetSize(s.tileset!, columns: 16, scale: 2) == nil && TileExport.sheet(s.tileset!, columns: 16, scale: 2) == nil)
+        #expect(try TileExport.tiledMap(s, frame: 0, name: "n", imageName: "n.png", columns: 16, scale: 2) == nil)
     }
 }

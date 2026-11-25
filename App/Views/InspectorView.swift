@@ -5,6 +5,7 @@ struct InspectorView: View {
     @Bindable var editor: Editor
     @Binding var isImportingTracing: Bool
     @Binding var asksTileSize: Bool
+    @Binding var convertsToTiles: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -12,7 +13,7 @@ struct InspectorView: View {
             Divider()
             TracingPanel(editor: editor, isImporting: $isImportingTracing)
             Divider()
-            LayersPanel(editor: editor, asksTileSize: $asksTileSize)
+            LayersPanel(editor: editor, asksTileSize: $asksTileSize, convertsToTiles: $convertsToTiles)
         }
     }
 }
@@ -92,6 +93,7 @@ struct StepperRow: View {
 struct LayersPanel: View {
     @Bindable var editor: Editor
     @Binding var asksTileSize: Bool
+    @Binding var convertsToTiles: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -100,6 +102,13 @@ struct LayersPanel: View {
                 // Listed top-first, the way they stack.
                 ForEach(editor.sprite.layers.reversed()) { layer in
                     LayerRow(editor: editor, layer: layer).tag(layer.id)
+                        .contextMenu {
+                            if layer.isTiles {
+                                Button("Convert to Pixels") { editor.selectLayer(layer.id); editor.rasterizeLayer() }
+                            } else {
+                                Button("Convert to Tiles…") { editor.selectLayer(layer.id); convertsToTiles = true }
+                            }
+                        }
                 }
                 .onMove(perform: move)
             }

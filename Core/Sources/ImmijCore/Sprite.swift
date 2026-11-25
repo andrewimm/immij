@@ -98,6 +98,8 @@ public struct Sprite: Hashable, Sendable {
         cels[key] = bitmap.isBlank ? nil : bitmap
     }
 
+    mutating func removeCel(_ key: CelKey) { cels[key] = nil }
+
     /// Visible layers merged top-down. Stays indexed: no blending is involved.
     public func flattened(frame index: Int) -> IndexedBitmap {
         Self.flatten(visibleContent(frame: index), size: size)

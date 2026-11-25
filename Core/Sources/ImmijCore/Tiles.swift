@@ -240,20 +240,24 @@ public struct Tileset: Hashable, Sendable {
 
     static let sheetColumns = 16
 
-    private var columns: Int { min(Self.sheetColumns, PixelSize.maxDimension / tileSize.width) }
+    /// As asked where possible; long sets widen instead of passing the height limit.
+    func usableColumns(_ wanted: Int) -> Int {
+        let widest = PixelSize.maxDimension / tileSize.width, maxRows = PixelSize.maxDimension / tileSize.height
+        return max(min(max(1, wanted), widest, count), (count + maxRows - 1) / maxRows)
+    }
 
-    /// Every tile in one picture, 16 across where they fit.
-    public var sheet: IndexedBitmap {
-        // Long sets widen instead of passing the height limit.
-        let maxRows = PixelSize.maxDimension / tileSize.height
-        let cols = max(columns, (count + maxRows - 1) / maxRows)
-        let rows = (count + cols - 1) / cols
+    /// Every tile in one picture.
+    func sheet(columns wanted: Int) -> IndexedBitmap {
+        let cols = usableColumns(wanted), rows = (count + cols - 1) / cols
         var out = IndexedBitmap(size: PixelSize(cols * tileSize.width, rows * tileSize.height))
         for (i, t) in tiles.enumerated() {
             out.blit(t, at: PixelPoint(i % cols * tileSize.width, i / cols * tileSize.height), opaque: true)
         }
         return out
     }
+
+    /// As stored in documents.
+    public var sheet: IndexedBitmap { sheet(columns: Self.sheetColumns) }
 
     init?(sheet: IndexedBitmap, tileSize: PixelSize, count: Int) {
         guard Self.isValid(tileSize), (1...Self.maxCount(tileSize)).contains(count),

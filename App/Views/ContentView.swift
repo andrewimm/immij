@@ -10,6 +10,7 @@ struct ContentView: View {
     @State private var showsExport = false
     @State private var importsTracing = false
     @State private var asksTileSize = false
+    @State private var convertsToTiles = false
     @Environment(\.undoManager) private var undoManager
 
     init(document: SpriteDocument, name: String?) {
@@ -25,7 +26,7 @@ struct ContentView: View {
             EditorArea(editor: editor)
                 .toolbar { toolbar }
                 .inspector(isPresented: $showsInspector) {
-                    InspectorView(editor: editor, isImportingTracing: $importsTracing, asksTileSize: $asksTileSize)
+                    InspectorView(editor: editor, isImportingTracing: $importsTracing, asksTileSize: $asksTileSize, convertsToTiles: $convertsToTiles)
                         .inspectorColumnWidth(min: 220, ideal: 250, max: 360)
                 }
         }
@@ -36,6 +37,8 @@ struct ContentView: View {
         .focusedSceneValue(\.importTracing, $importsTracing)
         .focusedSceneValue(\.askTileSize, $asksTileSize)
         .sheet(isPresented: $asksTileSize) { TileSizeSheet(editor: editor) }
+        .focusedSceneValue(\.convertToTiles, $convertsToTiles)
+        .sheet(isPresented: $convertsToTiles) { ConvertToTilesSheet(editor: editor) }
         .fileImporter(isPresented: $importsTracing, allowedContentTypes: [.image]) { result in
             switch result {
             case .success(let url): editor.importTracing(from: url)
