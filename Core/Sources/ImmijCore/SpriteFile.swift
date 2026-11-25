@@ -6,15 +6,18 @@ import Synchronization
 ///     manifest.json   format version, size, layers, frames, cel list
 ///     palette.json    the palette on its own, so it can be reused or diffed
 ///     cels/*.png      one 8-bit indexed PNG per non-blank cel
+///     tileset.png     every tile in one 8-bit indexed PNG, if there are tile layers
+///     maps/*.csv      one grid of tile numbers per non-blank layer and frame
 ///     tracing/*       the tracing's original image file, if there is one
 ///
 /// Cels are ordinary PNGs so artwork survives even without Immij. `palette.json` is the
 /// authority on colour; the PLTE inside each cel is just a convenience for other viewers.
 public enum SpriteFile {
-    public static let currentVersion = 2
+    public static let currentVersion = 3
     /// Files are stamped with the oldest version that can hold them, so adding a feature only
-    /// locks older apps out of documents that use it. Version 2 added tracings.
-    private static func version(for sprite: Sprite) -> Int { sprite.tracing == nil ? 1 : 2 }
+    /// locks older apps out of documents that use it. Version 2 added tracings,
+    /// version 3 tiles.
+    private static func version(for sprite: Sprite) -> Int { sprite.tileset != nil ? 3 : sprite.tracing != nil ? 2 : 1 }
     /// One byte each in memory: 2 GB.
     public static let maxPixels = 2 << 30
 
@@ -47,6 +50,9 @@ public enum SpriteFile {
         var frames: [Frame]
         var cels: [Cel]
         var tracing: Tracing?
+        struct Tiles: Codable { let width: Int, height: Int, count: Int }
+        var tiles: Tiles?
+        var maps: [Cel]?
     }
     private struct Version: Codable { var version: Int }
 
@@ -66,6 +72,20 @@ public enum SpriteFile {
             }
         }
         cache?.keepOnly(sprite)
+        var tiles: Manifest.Tiles?, maps: [Manifest.Cel]?
+        if let set = sprite.tileset {
+            tiles = .init(width: set.tileSize.width, height: set.tileSize.height, count: set.count)
+            out["tileset.png"] = PNG.encode(set.sheet, palette: sprite.palette, transparent: true, pack: false)
+            maps = []
+            for layer in sprite.layers {
+                for frame in sprite.frames {
+                    guard let map = sprite.maps[CelKey(layer: layer.id, frame: frame.id)] else { continue }
+                    let file = "\(layer.id.uuidString)_\(frame.id.uuidString).csv"
+                    out["maps/" + file] = Data(map.csv.utf8)
+                    maps?.append(.init(layer: layer.id, frame: frame.id, file: file))
+                }
+            }
+        }
         var tracing: Manifest.Tracing?
         if let t = sprite.tracing {
             let file = "\(t.image.id.uuidString).\(t.image.fileExtension)"
@@ -77,7 +97,7 @@ public enum SpriteFile {
         out["manifest.json"] = try encoder.encode(Manifest(
             version: version(for: sprite), width: sprite.size.width, height: sprite.size.height,
             indexZeroTransparent: sprite.isIndexZeroTransparent,
-            layers: sprite.layers, frames: sprite.frames, cels: cels, tracing: tracing))
+            layers: sprite.layers, frames: sprite.frames, cels: cels, tracing: tracing, tiles: tiles, maps: maps))
         return out
     }
 
@@ -87,6 +107,9 @@ public enum SpriteFile {
         fileprivate let tracing: Manifest.Tracing?
         let size: PixelSize, palette: Palette, isIndexZeroTransparent: Bool
         let layers: [Layer], frames: [Frame], cels: [Cel]
+        fileprivate let tiles: Manifest.Tiles?
+        let maps: [Cel]
+        let grid: PixelSize?
     }
 
     static func header(_ file: (String) -> Data?) throws -> Header {
@@ -109,21 +132,55 @@ public enum SpriteFile {
               !m.frames.isEmpty, frameIDs.count == m.frames.count else {
             throw Failure.invalid("bad layer or frame list")
         }
+        var grid: PixelSize?
+        if let t = m.tiles {
+            let tileSize = PixelSize(t.width, t.height)
+            guard Tileset.isValid(tileSize), (1...Tileset.maxCount(tileSize)).contains(t.count) else { throw Failure.invalid("bad tileset") }
+            grid = Tileset(tileSize: tileSize).grid(for: size)
+        }
+        let tileLayers = Set(m.layers.filter(\.isTiles).map(\.id))
+        guard tileLayers.isEmpty || grid != nil else { throw Failure.invalid("tile layer without a tileset") }
         var seen = Set<CelKey>()
-        let cels = try m.cels.map { c in
+        func check(_ c: Manifest.Cel, inTiles: Bool) throws -> Header.Cel {
             let key = CelKey(layer: c.layer, frame: c.frame)
             guard layerIDs.contains(c.layer), frameIDs.contains(c.frame) else { throw Failure.invalid("orphaned cel") }
             guard seen.insert(key).inserted else { throw Failure.invalid("duplicate cel") }
             guard isPlainName(c.file) else { throw Failure.invalid("bad cel name") }
+            guard tileLayers.contains(c.layer) == inTiles else { throw Failure.invalid("wrong kind of layer") }
             return Header.Cel(key: key, file: c.file)
         }
+        let cels = try m.cels.map { try check($0, inTiles: false) }
+        let maps = try (m.maps ?? []).map { try check($0, inTiles: true) }
         if let t = m.tracing, !isPlainName(t.file) { throw Failure.invalid("bad tracing name") }
         return Header(tracing: m.tracing, size: size, palette: palette, isIndexZeroTransparent: m.indexZeroTransparent, layers: m.layers,
-                      frames: m.frames.map { Frame(id: $0.id, durationMS: $0.durationMS) }, cels: cels)
+                      frames: m.frames.map { Frame(id: $0.id, durationMS: $0.durationMS) }, cels: cels,
+                      tiles: m.tiles, maps: maps, grid: grid)
     }
 
     /// So a document can never point outside its own package.
     private static func isPlainName(_ s: String) -> Bool { !s.isEmpty && !s.contains("/") && !s.hasPrefix(".") }
+
+    static func tileset(_ h: Header, _ file: (String) -> Data?) throws -> Tileset? {
+        guard let t = h.tiles else { return nil }
+        guard let data = file("tileset.png") else { throw Failure.missing("tileset.png") }
+        let sheet = try PNG.decodeIndexed(data).bitmap
+        guard sheet.pixels.allSatisfy({ Int($0) < h.palette.count }) else {
+            throw Failure.invalid("a tile uses colors missing from the palette")
+        }
+        guard let set = Tileset(sheet: sheet, tileSize: PixelSize(t.width, t.height), count: t.count) else {
+            throw Failure.invalid("the tileset doesn't match its description")
+        }
+        return set
+    }
+
+    static func decodeMap(_ name: String, _ h: Header, _ set: Tileset, _ file: (String) -> Data?) throws -> TileMap {
+        guard let data = file("maps/" + name) else { throw Failure.missing("maps/" + name) }
+        guard let map = String(data: data, encoding: .utf8).flatMap({ TileMap(csv: $0, size: set.grid(for: h.size)) }) else {
+            throw Failure.invalid("unreadable tile map")
+        }
+        guard map.maxTile < set.count else { throw Failure.invalid("a map uses missing tiles") }
+        return map
+    }
 
     private static func tracing(_ h: Header, _ file: (String) -> Data?) throws -> Tracing? {
         guard let t = h.tracing else { return nil }
@@ -146,13 +203,22 @@ public enum SpriteFile {
         let h = try header(file)
         // Compressed cels can expand a thousandfold, so bound the total before decoding any.
         guard h.cels.count <= maxPixels / (h.size.width * h.size.height) else { throw Failure.tooLarge }
+        if let g = h.grid, h.maps.count > maxPixels / 4 / (g.width * g.height) { throw Failure.tooLarge }
+        let set = try tileset(h, file)
+        var maps: [CelKey: TileMap] = [:]
+        if let set {
+            for c in h.maps {
+                let map = try decodeMap(c.file, h, set, file)
+                maps[c.key] = map.isBlank ? nil : map
+            }
+        }
         var cels: [CelKey: IndexedBitmap] = [:]
         for c in h.cels {
             let bitmap = try decodeCel(c.file, h, file)
             cels[c.key] = bitmap.isBlank ? nil : bitmap
         }
         return Sprite(size: h.size, palette: h.palette, isIndexZeroTransparent: h.isIndexZeroTransparent,
-                      layers: h.layers, frames: h.frames, cels: cels, tracing: try tracing(h, file))
+                      layers: h.layers, frames: h.frames, cels: cels, tileset: set, maps: maps, tracing: try tracing(h, file))
     }
 }
 
@@ -196,7 +262,7 @@ extension SpriteFile {
         func children(_ w: FileWrapper?) -> [String: FileWrapper] { w?.isDirectory == true ? w?.fileWrappers ?? [:] : [:] }
         func contents(_ w: FileWrapper?) -> Data? { w?.isRegularFile == true ? w?.regularFileContents : nil }
         let top = children(wrapper)
-        let folders = ["cels": children(top["cels"]), "tracing": children(top["tracing"])]
+        let folders = ["cels", "maps", "tracing"].reduce(into: [:]) { $0[$1] = children(top[$1]) }
         return { path in
             let parts = path.split(separator: "/", maxSplits: 1).map(String.init)
             return parts.count == 2 ? contents(folders[parts[0]]?[parts[1]]) : contents(top[path])

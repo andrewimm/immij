@@ -6,6 +6,8 @@ public struct SpriteReader {
     let header: SpriteFile.Header
     private let file: (String) -> Data?
     private let celFiles: [CelKey: String]
+    private let mapFiles: [CelKey: String]
+    private let tileset: Tileset?
 
     public var size: PixelSize { header.size }
     public var palette: Palette { header.palette }
@@ -16,6 +18,8 @@ public struct SpriteReader {
     public init(_ file: @escaping (String) -> Data?) throws {
         header = try SpriteFile.header(file)
         self.file = file
+        tileset = try SpriteFile.tileset(header, file)
+        mapFiles = Dictionary(header.maps.map { ($0.key, $0.file) }, uniquingKeysWith: { a, _ in a })
         celFiles = Dictionary(header.cels.map { ($0.key, $0.file) }, uniquingKeysWith: { a, _ in a })
     }
 
@@ -27,7 +31,10 @@ public struct SpriteReader {
     public func visibleCelCount(frames count: Int) -> Int {
         let visible = layers.filter(\.isVisible)
         return frames.prefix(count).reduce(0) { n, f in
-            n + visible.count { celFiles[CelKey(layer: $0.id, frame: f.id)] != nil }
+            n + visible.count {
+                let key = CelKey(layer: $0.id, frame: f.id)
+                return celFiles[key] != nil || mapFiles[key] != nil
+            }
         }
     }
 
@@ -35,7 +42,14 @@ public struct SpriteReader {
     public func flattened(frame index: Int) throws -> IndexedBitmap {
         var out: IndexedBitmap?
         for layer in layers where layer.isVisible {
-            guard let name = celFiles[CelKey(layer: layer.id, frame: frames[index].id)] else { continue }
+            let key = CelKey(layer: layer.id, frame: frames[index].id)
+            if let name = mapFiles[key], let tileset {
+                let map = try SpriteFile.decodeMap(name, header, tileset, file)
+                if out == nil { out = IndexedBitmap(size: size) }
+                tileset.draw(map, onto: &out!)
+                continue
+            }
+            guard let name = celFiles[key] else { continue }
             let cel = try SpriteFile.decodeCel(name, header, file)
             if out == nil { out = cel } else { out!.merge(cel) }
         }

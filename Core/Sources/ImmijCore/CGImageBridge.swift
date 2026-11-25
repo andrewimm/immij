@@ -26,7 +26,7 @@ extension IndexedBitmap {
 
 /// Small previews, sampled straight from a layer stack without flattening or expanding it.
 public enum ThumbnailRenderer {
-    public static func image(_ stack: [IndexedBitmap], size: PixelSize, palette: Palette, transparent: Bool, maxDimension: Int) -> CGImage {
+    public static func image(_ stack: [LayerContent], size: PixelSize, palette: Palette, transparent: Bool, maxDimension: Int) -> CGImage {
         let longest = max(size.width, size.height)
         let w = longest <= maxDimension ? size.width : max(1, size.width * maxDimension / longest)
         let h = longest <= maxDimension ? size.height : max(1, size.height * maxDimension / longest)

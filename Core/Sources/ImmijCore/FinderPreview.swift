@@ -16,7 +16,7 @@ public enum FinderPreview {
 
     public static func thumbnail(_ reader: SpriteReader, pixels: CGSize) throws -> CGImage {
         let flat = try reader.flattened(frame: 0)
-        return ThumbnailRenderer.image([flat], size: reader.size, palette: reader.palette, transparent: reader.isIndexZeroTransparent,
+        return ThumbnailRenderer.image([.pixels(flat)], size: reader.size, palette: reader.palette, transparent: reader.isIndexZeroTransparent,
                                        maxDimension: Int(max(pixels.width, pixels.height, 1)))
     }
 

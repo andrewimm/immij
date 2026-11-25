@@ -5,9 +5,31 @@ public struct Layer: Identifiable, Hashable, Sendable, Codable {
     public var name: String
     public var isVisible: Bool
     public var isLocked: Bool
+    /// Holds a map of tiles rather than pixels.
+    public internal(set) var isTiles = false
 
     public init(id: UUID = UUID(), name: String, isVisible: Bool = true, isLocked: Bool = false) {
         self.id = id; self.name = name; self.isVisible = isVisible; self.isLocked = isLocked
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, name, isVisible, isLocked, isTiles }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        isVisible = try c.decode(Bool.self, forKey: .isVisible)
+        isLocked = try c.decode(Bool.self, forKey: .isLocked)
+        isTiles = try c.decodeIfPresent(Bool.self, forKey: .isTiles) ?? false
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encode(isVisible, forKey: .isVisible)
+        try c.encode(isLocked, forKey: .isLocked)
+        if isTiles { try c.encode(true, forKey: .isTiles) }
     }
 }
 
@@ -40,6 +62,10 @@ public struct Sprite: Hashable, Sendable {
     public private(set) var layers: [Layer]
     public private(set) var frames: [Frame]
     public private(set) var cels: [CelKey: IndexedBitmap]
+    /// Shared by every tile layer. Nil until the first one is added.
+    public internal(set) var tileset: Tileset?
+    /// Contents of tile layers. Blank maps are absent, like blank cels.
+    public internal(set) var maps: [CelKey: TileMap] = [:]
     /// A picture to draw over. Not artwork: never flattened or exported.
     public var tracing: Tracing?
 
@@ -55,8 +81,8 @@ public struct Sprite: Hashable, Sendable {
 
     /// Used by the decoder, which has already validated its input.
     init(size: PixelSize, palette: Palette, isIndexZeroTransparent: Bool,
-         layers: [Layer], frames: [Frame], cels: [CelKey: IndexedBitmap], tracing: Tracing?) {
-        self.tracing = tracing
+         layers: [Layer], frames: [Frame], cels: [CelKey: IndexedBitmap], tileset: Tileset? = nil, maps: [CelKey: TileMap] = [:], tracing: Tracing?) {
+        self.tracing = tracing; self.tileset = tileset; self.maps = maps
         self.size = size; self.palette = palette
         self.isIndexZeroTransparent = isIndexZeroTransparent
         self.layers = layers; self.frames = frames; self.cels = cels
@@ -68,18 +94,13 @@ public struct Sprite: Hashable, Sendable {
 
     public mutating func setCel(_ bitmap: IndexedBitmap, for key: CelKey) {
         precondition(bitmap.size == size)
+        guard !isTileLayer(key.layer) else { return }
         cels[key] = bitmap.isBlank ? nil : bitmap
     }
 
     /// Visible layers merged top-down. Stays indexed: no blending is involved.
     public func flattened(frame index: Int) -> IndexedBitmap {
-        Self.flatten(visibleCels(frame: index), size: size)
-    }
-
-    /// Non-blank cels of visible layers, bottom to top. Shares storage with the sprite.
-    public func visibleCels(frame index: Int) -> [IndexedBitmap] {
-        let frame = frames[index].id
-        return layers.compactMap { $0.isVisible ? cels[CelKey(layer: $0.id, frame: frame)] : nil }
+        Self.flatten(visibleContent(frame: index), size: size)
     }
 
     public static func flatten(_ stack: [IndexedBitmap], size: PixelSize) -> IndexedBitmap {
@@ -108,25 +129,34 @@ public struct Sprite: Hashable, Sendable {
         guard let i = layerIndex(id) else { return nil }
         var copy = Layer(name: layers[i].name + " copy")
         copy.isVisible = layers[i].isVisible
+        copy.isTiles = layers[i].isTiles
         layers.insert(copy, at: i + 1)
-        for f in frames { cels[CelKey(layer: copy.id, frame: f.id)] = cels[CelKey(layer: id, frame: f.id)] }
+        for f in frames {
+            let from = CelKey(layer: id, frame: f.id), to = CelKey(layer: copy.id, frame: f.id)
+            cels[to] = cels[from]
+            maps[to] = maps[from]
+        }
         return copy.id
     }
 
     public mutating func removeLayer(_ id: UUID) {
         guard layers.count > 1, let i = layerIndex(id) else { return }
         layers.remove(at: i)
-        for f in frames { cels[CelKey(layer: id, frame: f.id)] = nil }
+        for f in frames {
+            cels[CelKey(layer: id, frame: f.id)] = nil
+            maps[CelKey(layer: id, frame: f.id)] = nil
+        }
     }
 
     public mutating func mergeDown(_ id: UUID) {
-        guard let i = layerIndex(id), i > 0 else { return }
+        // Tiles can merge into pixels, but not the other way round.
+        guard let i = layerIndex(id), i > 0, !layers[i - 1].isTiles else { return }
         let below = layers[i - 1].id
         for f in frames {
-            guard let top = cels[CelKey(layer: id, frame: f.id)] else { continue }
+            guard let top = content(CelKey(layer: id, frame: f.id)) else { continue }
             let key = CelKey(layer: below, frame: f.id)
             var merged = cel(key)
-            merged.blit(top, at: PixelPoint(0, 0))
+            top.draw(onto: &merged)
             setCel(merged, for: key)
         }
         removeLayer(id)
@@ -149,7 +179,9 @@ public struct Sprite: Hashable, Sendable {
         let frame = Frame(durationMS: frames[index].durationMS)
         if duplicating {
             for l in layers {
-                cels[CelKey(layer: l.id, frame: frame.id)] = cels[CelKey(layer: l.id, frame: frames[index].id)]
+                let from = CelKey(layer: l.id, frame: frames[index].id), to = CelKey(layer: l.id, frame: frame.id)
+                cels[to] = cels[from]
+                maps[to] = maps[from]
             }
         }
         frames.insert(frame, at: index + 1)
@@ -159,7 +191,10 @@ public struct Sprite: Hashable, Sendable {
     public mutating func removeFrame(at index: Int) {
         guard frames.count > 1, frames.indices.contains(index) else { return }
         let f = frames.remove(at: index)
-        for l in layers { cels[CelKey(layer: l.id, frame: f.id)] = nil }
+        for l in layers {
+            cels[CelKey(layer: l.id, frame: f.id)] = nil
+            maps[CelKey(layer: l.id, frame: f.id)] = nil
+        }
     }
 
     public mutating func moveFrame(from: Int, to: Int) {
@@ -176,10 +211,24 @@ public struct Sprite: Hashable, Sendable {
     /// Resizes without resampling. `anchor` is 0, 0.5 or 1 per axis.
     public mutating func resizeCanvas(to newSize: PixelSize, anchorX: Double = 0, anchorY: Double = 0) {
         precondition(newSize.isValid)
-        let origin = PixelPoint(Int((Double(newSize.width - size.width) * anchorX).rounded(.down)),
+        var origin = PixelPoint(Int((Double(newSize.width - size.width) * anchorX).rounded(.down)),
                                 Int((Double(newSize.height - size.height) * anchorY).rounded(.down)))
+        if let t = tileset?.tileSize {
+            // Everything shifts by whole tiles, so layers stay lined up with the grid.
+            func whole(_ v: Int, _ n: Int) -> Int { Int((Double(v) / Double(n)).rounded(.down)) * n }
+            origin = PixelPoint(whole(origin.x, t.width), whole(origin.y, t.height))
+        }
         let old = cels
         size = newSize
+        if let set = tileset {
+            let grid = set.grid(for: newSize), oldMaps = maps
+            maps = [:]
+            for (key, map) in oldMaps {
+                var m = TileMap(size: grid)
+                m.blit(map, at: PixelPoint(origin.x / set.tileSize.width, origin.y / set.tileSize.height))
+                setMap(m, for: key)
+            }
+        }
         cels = [:]
         for (key, bitmap) in old {
             var b = IndexedBitmap(size: newSize)
@@ -194,6 +243,7 @@ public struct Sprite: Hashable, Sendable {
     // MARK: Palette edits that move pixels
 
     private mutating func remapAll(_ table: [UInt8]) {
+        tileset?.remap(table)
         for (key, var bitmap) in cels {
             bitmap.remap(table)
             setCel(bitmap, for: key)

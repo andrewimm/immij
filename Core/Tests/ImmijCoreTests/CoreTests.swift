@@ -360,6 +360,22 @@ func expectedRGBA(_ b: IndexedBitmap, _ p: Palette) -> [UInt8] {
             case 8: s.moveColor(from: 1 + rnd(20), to: 1 + rnd(20))
             case 9: s.replacePalette(with: Palette.builtIns[rnd(3)], mode: rnd(2) == 0 ? .keepIndices : .matchColors)
             case 10: s.setCel(IndexedBitmap(size: s.size), for: key)
+            case 12:
+                let l = s.addTileLayer(tileSize: PixelSize(8, 8))
+                for _ in 0..<3 { s.addTile() }
+                var m = s.map(CelKey(layer: l, frame: key.frame))
+                for y in 0..<m.size.height { for x in 0..<m.size.width { m[x, y] = TileCell(tile: rnd(s.tileset!.count), flipX: rnd(2) == 0, flipY: rnd(2) == 0) } }
+                s.setMap(m, for: CelKey(layer: l, frame: key.frame))
+            case 13 where s.tileset != nil:
+                let n = s.tileset!.count
+                switch rnd(6) {
+                case 0: s.setTile(rnd(n), noise(8, 8, colors: max(1, s.palette.count), seed: UInt64(rnd(99))))
+                case 1: s.removeTile(rnd(n))
+                case 2: s.moveTile(from: rnd(n), to: rnd(n))
+                case 3: s.rasterizeLayer(layer)
+                case 4: s.makeUnique(PixelRect(x: 0, y: 0, width: 2, height: 2), in: key)
+                default: s.addTile(copying: rnd(n))
+                }
             case 11: s.tracing = rnd(3) == 0 ? nil : Tracing(image: s.tracing?.image ?? Tracings.image(9, 7), name: "t", x: Double(rnd(50)), y: 1, scale: 0.5)
             default:
                 var b = s.cel(key)
@@ -416,11 +432,11 @@ func expectedRGBA(_ b: IndexedBitmap, _ p: Palette) -> [UInt8] {
 
     @Test func thumbnailsMatchArtAtNativeSize() throws {
         let s = Documents().sample()
-        let image = ThumbnailRenderer.image(s.visibleCels(frame: 0), size: s.size, palette: s.palette, transparent: true, maxDimension: 88)
+        let image = ThumbnailRenderer.image(s.visibleContent(frame: 0), size: s.size, palette: s.palette, transparent: true, maxDimension: 88)
         let full = s.flattened(frame: 0).cgImage(palette: s.palette, transparent: true)
         #expect(image.dataProvider?.data as Data? == full.dataProvider?.data as Data?)
         let big = Sprite(size: PixelSize(4096, 16))
-        let t = ThumbnailRenderer.image(big.visibleCels(frame: 0), size: big.size, palette: big.palette, transparent: true, maxDimension: 88)
+        let t = ThumbnailRenderer.image(big.visibleContent(frame: 0), size: big.size, palette: big.palette, transparent: true, maxDimension: 88)
         #expect(t.width == 88 && t.height == 1)
     }
 }
@@ -585,5 +601,239 @@ func expectedRGBA(_ b: IndexedBitmap, _ p: Palette) -> [UInt8] {
         let image = try #require(big.decoded())
         #expect(big.width == 4096 && image.width == 2048 && image.height == 512)
         #expect(Self.image(9, 7).decoded()?.width == 9, "small sources aren't enlarged")
+    }
+}
+
+@Suite struct TileTests {
+    let tw = PixelSize(8, 8)
+
+    /// Two tile layers over a pixel layer, with flips, on a canvas that isn't a whole number of tiles.
+    func sample(_ size: PixelSize = PixelSize(44, 29)) -> Sprite {
+        var s = Sprite(size: size)
+        s.addFrame(after: 0, duplicating: false)
+        s.setCel(noise(size.width, size.height, colors: 5), for: CelKey(layer: s.layers[0].id, frame: s.frames[0].id))
+        var seed: UInt64 = 3
+        for _ in 0..<2 { s.addTileLayer(tileSize: tw) }
+        for _ in 0..<5 { s.addTile() }
+        for i in 1..<s.tileset!.count { seed += 1; s.setTile(i, noise(8, 8, colors: 9, seed: seed)) }
+        for l in s.layers where l.isTiles {
+            for f in s.frames {
+                var m = s.map(CelKey(layer: l.id, frame: f.id))
+                for y in 0..<m.size.height { for x in 0..<m.size.width { seed = seed &* 6364136223846793005 &+ 1; m[x, y] = TileCell(tile: Int(seed >> 40) % s.tileset!.count, flipX: seed >> 33 & 1 == 0, flipY: seed >> 34 & 1 == 0) } }
+                s.setMap(m, for: CelKey(layer: l.id, frame: f.id))
+            }
+        }
+        return s
+    }
+
+    /// The obvious per-pixel definition, to check the fast paths against.
+    func slowFlatten(_ s: Sprite, _ f: Int) -> IndexedBitmap {
+        var out = IndexedBitmap(size: s.size)
+        for l in s.layers where l.isVisible {
+            let key = CelKey(layer: l.id, frame: s.frames[f].id)
+            for y in 0..<s.size.height { for x in 0..<s.size.width {
+                var v: UInt8 = 0
+                if l.isTiles, let set = s.tileset {
+                    let c = s.map(key)[x / 8, y / 8]
+                    v = set.tiles[c.tile][c.flipX ? 7 - x % 8 : x % 8, c.flipY ? 7 - y % 8 : y % 8]
+                } else { v = s.cel(key)[x, y] }
+                if v != 0 { out[x, y] = v }
+            } }
+        }
+        return out
+    }
+
+    @Test func flatteningMatchesTheDefinition() throws {
+        let s = sample()
+        for f in s.frames.indices {
+            #expect(s.flattened(frame: f) == slowFlatten(s, f))
+            #expect(try SpriteReader(wrapper: SpriteFile.wrapper(for: s)).flattened(frame: f) == s.flattened(frame: f))
+        }
+        let image = ThumbnailRenderer.image(s.visibleContent(frame: 0), size: s.size, palette: s.palette, transparent: true, maxDimension: 88)
+        #expect(image.dataProvider?.data as Data? == s.flattened(frame: 0).cgImage(palette: s.palette, transparent: true).dataProvider?.data as Data?)
+    }
+
+    @Test func editingATileChangesEveryCopy() {
+        var s = sample()
+        let before = s.flattened(frame: 0)
+        var art = IndexedBitmap(size: tw)
+        art.fill(art.bounds, with: 7)
+        s.setTile(2, art)
+        let after = s.flattened(frame: 0)
+        #expect(after == slowFlatten(s, 0) && after != before)
+    }
+
+    @Test func documentsRoundTripAndAreStampedVersion3() throws {
+        let s = sample()
+        let files = try SpriteFile.files(for: s)
+        #expect(try SpriteFile.read(wrapper: SpriteFile.wrapper(for: s)) == s)
+        #expect(String(decoding: files["manifest.json"]!, as: UTF8.self).contains("\"version\" : 3"))
+        #expect(try SpriteFile.files(for: Documents().sample()).keys.allSatisfy { !$0.hasPrefix("maps") && $0 != "tileset.png" })
+    }
+
+    @Test func sheetsHoldEveryTileAtAnySize() throws {
+        for (w, h, n) in [(8, 8, 1), (8, 8, 17), (8, 8, 4096), (128, 128, 1024), (4, 128, 600), (128, 4, 900), (16, 24, 100)] {
+            var set = Tileset(tileSize: PixelSize(w, h))
+            while set.count < min(n, Tileset.maxCount(set.tileSize)) { set.append(noise(w, h, colors: 4, seed: UInt64(set.count))) }
+            #expect(Tileset(sheet: set.sheet, tileSize: set.tileSize, count: set.count) == set, "\(w)x\(h) x\(n)")
+        }
+    }
+
+    @Test func tooManyTilesIsRefusedNotCrashed() {
+        var s = Sprite(size: PixelSize(256, 256))
+        s.addTileLayer(tileSize: PixelSize(128, 128))
+        while s.addTile() != nil {}
+        #expect(s.tileset!.count == 1024 && s.tileset!.isFull)
+        let key = CelKey(layer: s.layers[1].id, frame: s.frames[0].id)
+        var m = s.map(key)
+        m[0, 0] = TileCell(tile: 1)
+        s.setMap(m, for: key)
+        let fits = s.makeUnique(m.bounds, in: key)
+        #expect(!fits)
+        let before = s.content(key)!.expanded(s.size)
+        var after = before
+        after[200, 200] = 3
+        #expect(s.drawingThrough(key, before: before, after: after) == nil)
+    }
+
+    @Test func hostileTileFilesAreRefused() throws {
+        let files = try SpriteFile.files(for: sample())
+        let map = try #require(files.keys.first { $0.hasPrefix("maps/") })
+        let text = String(decoding: files[map]!, as: UTF8.self)
+        func refused(_ change: (inout [String: Data]) -> Void) -> Bool {
+            var f = files
+            change(&f)
+            do { _ = try SpriteFile.read { f[$0] }; return false } catch { return true }
+        }
+        for bad in ["", "1,2\n", text + "0,0,0,0,0,0\n", text.replacingOccurrences(of: ",", with: ",-"), text.replacingOccurrences(of: ",", with: ",x"),
+                    text.replacingOccurrences(of: ",", with: ",9999999999999999999"), text.replacingOccurrences(of: ",", with: ",60000,").replacingOccurrences(of: "60000,", with: ""), "999,0,0,0,0,0\n" + text.split(separator: "\n").dropFirst().joined(separator: "\n")]
+        where bad != text { #expect(refused { $0[map] = Data(bad.utf8) }, "\(bad.prefix(30))") }
+        #expect(refused { $0["tileset.png"] = nil })
+        #expect(refused { $0["tileset.png"] = PNG.encode(noise(16, 16, colors: 2), palette: palette(2), transparent: true) })
+        let manifest = String(decoding: files["manifest.json"]!, as: UTF8.self)
+        for (a, b) in [("\"isTiles\" : true", "\"isTiles\" : false"), ("\"tiles\" :", "\"nope\" :"), ("\"count\" : ", "\"count\" : 99"), ("\"count\" : ", "\"count\" : -"), ("\"file\" : \"", "\"file\" : \"..\\/")] {
+            #expect(refused { $0["manifest.json"] = Data(manifest.replacingOccurrences(of: a, with: b).utf8) }, "\(a) -> \(b)")
+        }
+    }
+
+    @Test func reorderingAndPaletteEditsKeepTheStageLookingTheSame() {
+        let s = sample()
+        for (a, b) in [(1, 4), (4, 1), (2, 3)] {
+            var t = s
+            t.moveTile(from: a, to: b)
+            #expect(t.flattened(frame: 0) == s.flattened(frame: 0) && t != s)
+            t.moveTile(from: b, to: a)
+            #expect(t == s)
+        }
+        var p = s
+        p.moveColor(from: 2, to: 6)
+        #expect(p.flattened(frame: 0).pixels.map { p.palette[Int($0)] } == s.flattened(frame: 0).pixels.map { s.palette[Int($0)] })
+        p.replacePalette(with: .dmg, mode: .matchColors)
+        #expect(p.tileset!.tiles.allSatisfy { $0.pixels.allSatisfy { $0 < 4 } })
+    }
+
+    @Test func removingATileEmptiesItsCells() {
+        var s = sample()
+        let n = s.tileset!.count, used = s.tileUsage()[2]
+        #expect(used > 0)
+        s.removeTile(2)
+        #expect(s.tileset!.count == n - 1 && s.flattened(frame: 0) == slowFlatten(s, 0))
+        s.removeTile(0)
+        #expect(s.tileset!.count == n - 1, "tile 0 can't be removed")
+    }
+
+    @Test func makeUniqueOnlyAffectsTheChosenCells() {
+        var s = sample()
+        let key = CelKey(layer: s.layers[1].id, frame: s.frames[0].id)
+        let look = s.flattened(frame: 0), n = s.tileset!.count
+        var m = s.map(key)
+        m.fill(m.bounds, with: TileCell(tile: 1))
+        m[1, 1] = TileCell(tile: 1, flipX: true)
+        s.setMap(m, for: key)
+        let before = s.flattened(frame: 0)
+        #expect(look != before)
+        let fits = s.makeUnique(PixelRect(x: 1, y: 1, width: 2, height: 1), in: key)
+        #expect(fits)
+        #expect(s.flattened(frame: 0) == before, "nothing looks different")
+        #expect(s.tileset!.count == n + 1 && s.map(key)[1, 1] == TileCell(tile: n, flipX: true) && s.map(key)[2, 1] == TileCell(tile: n) && s.map(key)[0, 0].tile == 1)
+    }
+
+    @Test func drawingOnTheStageWritesThroughFlipsAndMakesTiles() throws {
+        var s = Sprite(size: PixelSize(32, 16))
+        s.addTileLayer(tileSize: tw)
+        let key = CelKey(layer: s.layers[1].id, frame: s.frames[0].id)
+        var m = s.map(key)
+        m[0, 0] = TileCell(tile: 1)
+        m[1, 0] = TileCell(tile: 1, flipX: true)
+        m[2, 0] = TileCell(tile: 1, flipX: true, flipY: true)
+        s.setMap(m, for: key)
+        func draw(_ points: [(Int, Int)]) throws {
+            let before = s.content(key)!.expanded(s.size)
+            var after = before
+            for (x, y) in points { after[x, y] = 5 }
+            let (set, map) = try #require(s.drawingThrough(key, before: before, after: after))
+            s.tileset = set
+            s.setMap(map, for: key)
+            for (x, y) in points { #expect(s.content(key)!.expanded(s.size)[x, y] == 5) }
+        }
+        try draw([(9, 2)]) // In the mirrored copy: one pixel from its left edge.
+        let e = s.content(key)!.expanded(s.size)
+        #expect(e[6, 2] == 5 && e[17, 5] == 5 && s.tileset!.tiles[1].pixels.filter { $0 == 5 }.count == 1)
+        try draw([(6, 12), (9, 13), (30, 15)]) // Across three empty cells.
+        #expect(s.tileset!.count == 5 && s.map(key)[0, 1].tile == 2 && s.map(key)[1, 1].tile == 3 && s.map(key)[3, 1].tile == 4)
+    }
+
+    @Test func importingTilesMatchesColors() {
+        var a = sample(), b = sample()
+        b.replacePalette(with: .gray, mode: .matchColors)
+        let n = a.tileset!.count
+        let added = a.importTiles(from: b.tileset!, palette: b.palette)
+        #expect(added == n - 1)
+        #expect(a.tileset!.count == 2 * n - 1 && a.tileset!.tiles.allSatisfy { $0.pixels.allSatisfy { Int($0) < a.palette.count } })
+        let refused = a.importTiles(from: Tileset(tileSize: PixelSize(16, 16)), palette: .gray)
+        #expect(refused == nil)
+    }
+
+    @Test func layerOperationsCarryMaps() {
+        var s = sample()
+        let look = s.flattened(frame: 0)
+        let top = s.layers[2].id
+        let copy = s.duplicateLayer(top)!
+        #expect(s.map(CelKey(layer: copy, frame: s.frames[0].id)) == s.map(CelKey(layer: top, frame: s.frames[0].id)))
+        s.removeLayer(copy)
+        s.mergeDown(top)
+        #expect(s.layers.count == 3, "tiles don't merge into tiles")
+        s.rasterizeLayer(s.layers[1].id)
+        #expect(s.flattened(frame: 0) == look && !s.layers[1].isTiles)
+        s.mergeDown(top)
+        #expect(s.layers.count == 2 && s.flattened(frame: 0) == look)
+        s.addFrame(after: 0, duplicating: true)
+        #expect(s.flattened(frame: 1) == look)
+        #expect(Set(s.maps.keys).isSubset(of: Set(s.layers.flatMap { l in s.frames.map { CelKey(layer: l.id, frame: $0.id) } })))
+    }
+
+    @Test func resizingShiftsByWholeTiles() {
+        let s = sample(PixelSize(32, 32))
+        var t = s
+        t.resizeCanvas(to: PixelSize(51, 47), anchorX: 0.5, anchorY: 1)
+        let a = s.flattened(frame: 0), b = t.flattened(frame: 0)
+        #expect(b.cropped(to: PixelRect(x: 8, y: 8, width: 32, height: 32)) == a, "pixel and tile layers move together")
+        #expect(t.flattened(frame: 0) == slowFlatten(t, 0))
+        var shrunk = s
+        shrunk.resizeCanvas(to: PixelSize(5, 3), anchorX: 1, anchorY: 1)
+        #expect(shrunk.flattened(frame: 0) == slowFlatten(shrunk, 0))
+    }
+
+    @Test func tileEditsAreCheapToUndo() {
+        var a = Sprite(size: PixelSize(1024, 1024))
+        a.addTileLayer(tileSize: tw)
+        let key = CelKey(layer: a.layers[1].id, frame: a.frames[0].id)
+        var b = a
+        var m = b.map(key)
+        m.fill(m.bounds, with: TileCell(tile: 1))
+        b.setMap(m, for: key)
+        let d = SpriteDelta(from: a, to: b)
+        #expect(d.reverted(from: b) == a && d.applied(to: a) == b)
+        #expect(d.byteCount < 4096)
     }
 }

@@ -17,9 +17,9 @@ public struct SpriteDelta: Sendable {
             layers = s.layers; frames = s.frames; tracing = s.tracing
         }
 
-        func sprite(_ cels: [CelKey: IndexedBitmap]) -> Sprite {
+        func sprite(_ cels: [CelKey: IndexedBitmap], _ tileset: Tileset?, _ maps: [CelKey: TileMap]) -> Sprite {
             Sprite(size: size, palette: palette, isIndexZeroTransparent: isIndexZeroTransparent,
-                   layers: layers, frames: frames, cels: cels, tracing: tracing)
+                   layers: layers, frames: frames, cels: cels, tileset: tileset, maps: maps, tracing: tracing)
         }
     }
 
@@ -59,6 +59,23 @@ public struct SpriteDelta: Sendable {
         let xor: Packed
     }
 
+    /// Tiles changed in place are stored one by one; anything else keeps both sets, which
+    /// share their unchanged tiles.
+    private enum Tiles: Sendable {
+        case same
+        case changed([(Int, IndexedBitmap, IndexedBitmap)])
+        case replaced(Tileset?, Tileset?)
+    }
+
+    private struct MapPatch: Sendable {
+        let key: CelKey
+        let xor: Packed
+    }
+    private enum Maps: Sendable {
+        case patches([MapPatch])
+        case replaced([CelKey: TileMap], [CelKey: TileMap])
+    }
+
     private enum Pixels: Sendable {
         case patches([Patch])
         /// The canvas changed size, so cels can't be patched in place.
@@ -67,10 +84,28 @@ public struct SpriteDelta: Sendable {
 
     private let before: Shell, after: Shell
     private let pixels: Pixels
+    private let tiles: Tiles
+    private let maps: Maps
 
     public init(from old: Sprite, to new: Sprite) {
         before = Shell(old)
         after = Shell(new)
+        if old.tileset == new.tileset {
+            tiles = .same
+        } else if let a = old.tileset, let b = new.tileset, a.tileSize == b.tileSize, a.count == b.count {
+            tiles = .changed(a.tiles.indices.compactMap { a.tiles[$0] == b.tiles[$0] ? nil : ($0, a.tiles[$0], b.tiles[$0]) })
+        } else {
+            tiles = .replaced(old.tileset, new.tileset)
+        }
+        if old.grid == new.grid, let grid = old.grid {
+            let blank = TileMap(size: grid)
+            maps = .patches(Set(old.maps.keys).union(new.maps.keys).compactMap { key in
+                let a = old.maps[key] ?? blank, b = new.maps[key] ?? blank
+                return a == b ? nil : MapPatch(key: key, xor: Packed(zip(a.raw, b.raw).flatMap { ($0 ^ $1).littleEndianBytes }))
+            })
+        } else {
+            maps = .replaced(old.maps, new.maps)
+        }
         if old.size != new.size {
             pixels = .whole(before: old.cels.mapValues { Packed($0.pixels) }, after: new.cels.mapValues { Packed($0.pixels) })
             return
@@ -92,9 +127,29 @@ public struct SpriteDelta: Sendable {
     public func applied(to sprite: Sprite) -> Sprite { shift(sprite, to: after, isForward: true) }
 
     private func shift(_ sprite: Sprite, to shell: Shell, isForward: Bool) -> Sprite {
+        var tileset = sprite.tileset
+        switch tiles {
+        case .same: break
+        case .changed(let list): for (i, a, b) in list { tileset?.set(i, isForward ? b : a) }
+        case .replaced(let a, let b): tileset = isForward ? b : a
+        }
+        var maps = sprite.maps
+        switch self.maps {
+        case .replaced(let a, let b): maps = isForward ? b : a
+        case .patches(let list):
+            guard let grid = tileset?.grid(for: shell.size) else { break }
+            for p in list {
+                let m = maps[p.key] ?? TileMap(size: grid), bytes = p.xor.bytes
+                let raw = m.raw.indices.map { i -> UInt32 in
+                    m.raw[i] ^ (0..<4).reduce(0) { $0 | UInt32(bytes[i * 4 + $1]) << (8 * $1) }
+                }
+                let next = TileMap(size: grid, raw: raw)
+                maps[p.key] = next.isBlank ? nil : next
+            }
+        }
         switch pixels {
         case .whole(let before, let after):
-            return shell.sprite((isForward ? after : before).mapValues { IndexedBitmap(size: shell.size, pixels: $0.bytes) })
+            return shell.sprite((isForward ? after : before).mapValues { IndexedBitmap(size: shell.size, pixels: $0.bytes) }, tileset, maps)
         case .patches(let patches):
             var cels = sprite.cels
             for p in patches {
@@ -102,15 +157,19 @@ public struct SpriteDelta: Sendable {
                 b.applyXOR(p.xor.bytes, in: p.rect)
                 cels[p.key] = b.isBlank ? nil : b
             }
-            return shell.sprite(cels)
+            return shell.sprite(cels, tileset, maps)
         }
     }
 
     /// Approximate memory held, for tests and diagnostics.
     public var byteCount: Int {
+        var n = 0
         switch pixels {
-        case .patches(let p): p.reduce(0) { $0 + $1.xor.byteCount }
-        case .whole(let a, let b): (Array(a.values) + Array(b.values)).reduce(0) { $0 + $1.byteCount }
+        case .patches(let p): n += p.reduce(0) { $0 + $1.xor.byteCount }
+        case .whole(let a, let b): n += (Array(a.values) + Array(b.values)).reduce(0) { $0 + $1.byteCount }
         }
+        if case .changed(let list) = tiles { n += list.reduce(0) { $0 + $1.1.pixels.count + $1.2.pixels.count } }
+        if case .patches(let list) = maps { n += list.reduce(0) { $0 + $1.xor.byteCount } }
+        return n
     }
 }
