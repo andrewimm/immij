@@ -21,6 +21,7 @@ extension FocusedValues {
     @Entry var showExport: Binding<Bool>?
     @Entry var showCanvasSize: Binding<Bool>?
     @Entry var importTracing: Binding<Bool>?
+    @Entry var askTileSize: Binding<Bool>?
 }
 
 struct EditorCommands: Commands {
@@ -28,6 +29,7 @@ struct EditorCommands: Commands {
     @FocusedValue(\.showExport) private var showExport
     @FocusedValue(\.showCanvasSize) private var showCanvasSize
     @FocusedValue(\.importTracing) private var importTracing
+    @FocusedValue(\.askTileSize) private var askTileSize
     @Environment(\.newDocument) private var newDocument
 
     var body: some Commands {
@@ -48,10 +50,10 @@ struct EditorCommands: Commands {
                 .disabled(editor?.selection == nil)
         }
         CommandGroup(before: .toolbar) {
-            Button("Zoom In") { editor?.canvas?.zoomIn() }.keyboardShortcut("+")
-            Button("Zoom Out") { editor?.canvas?.zoomOut() }.keyboardShortcut("-")
-            Button("Actual Size") { editor?.canvas?.zoomActual() }.keyboardShortcut("1")
-            Button("Zoom to Fit") { editor?.canvas?.zoomToFit() }.keyboardShortcut("0")
+            Button("Zoom In") { editor?.activeCanvas?.zoomIn() }.keyboardShortcut("+")
+            Button("Zoom Out") { editor?.activeCanvas?.zoomOut() }.keyboardShortcut("-")
+            Button("Actual Size") { editor?.activeCanvas?.zoomActual() }.keyboardShortcut("1")
+            Button("Zoom to Fit") { editor?.activeCanvas?.zoomToFit() }.keyboardShortcut("0")
             Divider()
             toggle("Pixel Grid", \.showsPixelGrid).keyboardShortcut("'")
             toggle("Tile Grid", \.showsTileGrid).keyboardShortcut("'", modifiers: [.command, .shift])
@@ -91,12 +93,27 @@ struct EditorCommands: Commands {
         CommandMenu("Layer") {
             Group {
                 Button("Add Layer") { editor?.addLayer() }.keyboardShortcut("n", modifiers: [.command, .shift])
+                Button("Add Tile Layer…") {
+                    if let e = editor, let set = e.sprite.tileset { e.addTileLayer(tileSize: set.tileSize) } else { askTileSize?.wrappedValue = true }
+                }
+                Button("Convert to Pixels") { editor?.rasterizeLayer() }.disabled(editor?.isTileLayer != true)
                 Button("Duplicate Layer") { editor?.duplicateLayer() }.keyboardShortcut("j")
                 Button("Merge Down") { editor?.mergeDown() }.disabled(editor?.canMergeDown != true)
                 Divider()
                 Button("Delete Layer") { editor?.deleteLayer() }.disabled((editor?.sprite.layers.count ?? 0) < 2)
             }
             .disabled(editor == nil)
+        }
+        CommandMenu("Tile") {
+            Group {
+                Button("Add Tile") { editor?.addTile() }
+                Button("Duplicate Tile") { editor?.duplicateTile() }
+                Button("Remove Tile") { if let e = editor { e.removeTile(e.tileIndex) } }
+                Divider()
+                Button("Make Selected Cells Unique") { editor?.makeUnique() }.disabled(editor?.canMakeUnique != true)
+                toggle("Draw on Stage", \.drawsOnStage)
+            }
+            .disabled(editor?.isTileLayer != true)
         }
         CommandMenu("Frame") {
             Group {

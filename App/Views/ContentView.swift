@@ -9,6 +9,7 @@ struct ContentView: View {
     @State private var showsCanvasSize = false
     @State private var showsExport = false
     @State private var importsTracing = false
+    @State private var asksTileSize = false
     @Environment(\.undoManager) private var undoManager
 
     init(document: SpriteDocument, name: String?) {
@@ -24,7 +25,7 @@ struct ContentView: View {
             EditorArea(editor: editor)
                 .toolbar { toolbar }
                 .inspector(isPresented: $showsInspector) {
-                    InspectorView(editor: editor, isImportingTracing: $importsTracing)
+                    InspectorView(editor: editor, isImportingTracing: $importsTracing, asksTileSize: $asksTileSize)
                         .inspectorColumnWidth(min: 220, ideal: 250, max: 360)
                 }
         }
@@ -33,6 +34,8 @@ struct ContentView: View {
         .focusedSceneValue(\.showExport, $showsExport)
         .focusedSceneValue(\.showCanvasSize, $showsCanvasSize)
         .focusedSceneValue(\.importTracing, $importsTracing)
+        .focusedSceneValue(\.askTileSize, $asksTileSize)
+        .sheet(isPresented: $asksTileSize) { TileSizeSheet(editor: editor) }
         .fileImporter(isPresented: $importsTracing, allowedContentTypes: [.image]) { result in
             switch result {
             case .success(let url): editor.importTracing(from: url)
@@ -77,11 +80,26 @@ struct EditorArea: View {
     @Bindable var editor: Editor
     @State private var timelineHeight = 0.0
     @State private var toolsWidth = 0.0
+    @State private var width = 800.0
+    @SceneStorage("tilePaneWidth") private var tilePaneWidth = 330.0
 
-    var body: some View {
-        SpriteCanvas(editor: editor, insets: NSEdgeInsets(top: 0, left: toolsWidth, bottom: editor.showsTimeline ? timelineHeight : 0, right: 0))
+    private var stage: some View {
+        SpriteCanvas(editor: editor, insets: NSEdgeInsets(top: 0, left: editor.isTileLayer ? 0 : toolsWidth,
+                                                          bottom: editor.showsTimeline ? timelineHeight : 0, right: 0))
             // Not under the sidebars: that would nearly double the drawable for art nobody can see.
             .ignoresSafeArea(edges: .vertical)
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if editor.isTileLayer {
+                TilePane(editor: editor, bottomInset: editor.showsTimeline ? timelineHeight : 0)
+                    .frame(width: tilePaneWidth)
+                PaneDivider(width: $tilePaneWidth, available: width)
+            }
+            stage
+        }
+        .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
             .overlay(alignment: .leading) {
                 ToolPalette(editor: editor)
                     .padding(12)
@@ -90,7 +108,7 @@ struct EditorArea: View {
             .overlay(alignment: .bottomTrailing) {
                 StatusBar(editor: editor).padding(12)
             }
-            .overlay(alignment: .top) {
+            .overlay(alignment: .topTrailing) {
                 if let notice = editor.notice {
                     Text(notice)
                         .padding(.horizontal, 14).padding(.vertical, 8)
@@ -107,6 +125,27 @@ struct EditorArea: View {
                         .onGeometryChange(for: Double.self) { $0.size.height } action: { timelineHeight = $0 }
                 }
             }
+    }
+}
+
+/// Drag to share the space between the tile and the stage.
+struct PaneDivider: View {
+    @Binding var width: Double
+    let available: Double
+    @State private var start: Double?
+
+    var body: some View {
+        Rectangle().fill(.separator).frame(width: 1)
+            .ignoresSafeArea(edges: .vertical)
+            .overlay { Color.clear.frame(width: 9).contentShape(.rect) }
+            .gesture(DragGesture(coordinateSpace: .global).onChanged { g in
+                let from = start ?? width
+                start = from
+                width = min(max(from + g.translation.width, 180), max(180, available - 220))
+            }.onEnded { _ in start = nil })
+            .pointerStyle(.columnResize)
+            .zIndex(1)
+            .accessibilityLabel("Resize tile pane")
     }
 }
 

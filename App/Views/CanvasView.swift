@@ -19,9 +19,10 @@ final class CanvasView: MTKView, SpriteDisplay, NSUserInterfaceValidations {
     static let zoomSteps: [Double] = [0.125, 0.25, 0.5, 1, 2, 3, 4, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64, 96, 128]
 
     private let editor: Editor
+    let pane: Editor.Pane
     /// Image-space point shown at the centre of the visible area.
     private var center = CGPoint.zero
-    private var zoom = 1.0 { didSet { if editor.zoom != zoom { editor.zoom = zoom } } }
+    private var zoom = 1.0 { didSet { if pane == .stage, editor.zoom != zoom { editor.zoom = zoom } } }
     private var pinch = 1.0
     private var needsFit = true
     private(set) var isSpaceDown = false
@@ -32,8 +33,9 @@ final class CanvasView: MTKView, SpriteDisplay, NSUserInterfaceValidations {
     private var phase: Float = 0
     private let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 
-    init(editor: Editor) {
+    init(editor: Editor, pane: Editor.Pane = .stage) {
         self.editor = editor
+        self.pane = pane
         super.init(frame: .zero, device: Renderer.device)
         colorPixelFormat = Renderer.pixelFormat
         // Palette values are sRGB bytes; tagging the layer keeps them exact on wide-gamut displays.
@@ -43,12 +45,12 @@ final class CanvasView: MTKView, SpriteDisplay, NSUserInterfaceValidations {
         framebufferOnly = true
         // On-demand drawing never needs a third buffer, and each is the size of the canvas.
         (layer as? CAMetalLayer)?.maximumDrawableCount = 2
-        editor.canvas = self
+        if pane == .stage { editor.canvas = self } else { editor.tileCanvas = self }
         editor.addDisplay(self)
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
-        setAccessibilityLabel("Canvas")
-        registerForDraggedTypes([.fileURL, .png, .tiff])
+        setAccessibilityLabel(pane == .stage ? "Canvas" : "Tile")
+        if pane == .stage { registerForDraggedTypes([.fileURL, .png, .tiff]) }
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect], owner: self))
     }
 
@@ -56,6 +58,10 @@ final class CanvasView: MTKView, SpriteDisplay, NSUserInterfaceValidations {
     required init(coder: NSCoder) { fatalError() }
 
     override var acceptsFirstResponder: Bool { true }
+    override func becomeFirstResponder() -> Bool {
+        editor.activePane = pane
+        return super.becomeFirstResponder()
+    }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     // Without this a drag on the canvas could move the window.
     override var mouseDownCanMoveWindow: Bool { false }
@@ -69,10 +75,12 @@ final class CanvasView: MTKView, SpriteDisplay, NSUserInterfaceValidations {
         NotificationCenter.default.addObserver(self, selector: #selector(windowWillClose), name: NSWindow.willCloseNotification, object: window)
         NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(releaseSpace), name: NSWindow.didResignKeyNotification, object: window)
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
+        // One per window: the stage handles keys for both panes.
+        if pane == .stage { keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
             guard let self, event.window === self.window, self.handleKey(event) else { return event }
             return nil
-        }
+        } }
+        if pane == .tile { return }
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             window.makeFirstResponder(self)
@@ -105,9 +113,19 @@ final class CanvasView: MTKView, SpriteDisplay, NSUserInterfaceValidations {
 
     // MARK: Drawing
 
+    /// Pixels in the picture being shown, and where the editable part starts in it.
+    private var pictureSize: PixelSize { pane == .stage ? editor.sprite.size : editor.tileScene?.scene.size ?? PixelSize(8, 8) }
+    private var pictureOrigin: PixelPoint { pane == .stage ? PixelPoint(0, 0) : editor.tileScene?.focus.origin ?? PixelPoint(0, 0) }
+    private var shownSize: PixelSize?
+
     func spriteDidChange() {
         guard !editor.isClosed else { return }
         needsDisplay = true
+        if pane == .tile {
+            // A different tile size or surroundings needs a fresh view.
+            if shownSize != pictureSize { needsFit = true; shownSize = pictureSize }
+            return
+        }
         if editor.selection != nil, !reduceMotion { startAnts() } else { stopAnts() }
     }
 
@@ -171,15 +189,18 @@ final class CanvasView: MTKView, SpriteDisplay, NSUserInterfaceValidations {
             fit()
         }
         guard let pass = currentRenderPassDescriptor, let drawable = currentDrawable else { return }
+        if pane == .tile { drawTile(pass, drawable); return }
         var overlay = RenderOverlay()
         overlay.pixelGrid = editor.showsPixelGrid
-        overlay.tileSize = editor.showsTileGrid ? editor.tileSize : nil
+        overlay.tileSize = editor.isTileLayer ? editor.sprite.tileset?.tileSize
+            : editor.showsTileGrid ? PixelSize(editor.tileSize, editor.tileSize) : nil
+        overlay.highlight = editor.tileHighlight
         overlay.selection = editor.selection
         overlay.phase = phase
         overlay.tracing = editor.tracingOverlay
-        if let h = editor.hover, !isSpaceDown, editor.tool.usesBrush || editor.tool.drawsColor, !editor.isStroking {
-            overlay.cursor = Raster.brushRect(at: h, size: editor.tool.usesBrush ? editor.brushSize : 1)
-            if editor.tool == .pencil { overlay.cursorIndex = editor.foreground }
+        if !isSpaceDown, let cursor = editor.stageCursor {
+            overlay.cursor = cursor
+            if editor.tool == .pencil, !editor.isTileLayer || editor.drawsOnStage { overlay.cursorIndex = editor.foreground }
         }
         let o = origin
         Renderer.render(
@@ -189,6 +210,27 @@ final class CanvasView: MTKView, SpriteDisplay, NSUserInterfaceValidations {
                                      isDark: effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua),
             layers: editor.layerTextures, onions: editor.onionTextures,
             pass: pass, present: drawable)
+    }
+
+    private func drawTile(_ pass: MTLRenderPassDescriptor, _ drawable: any CAMetalDrawable) {
+        let shown = editor.tileScene
+        var overlay = RenderOverlay()
+        overlay.pixelGrid = editor.showsPixelGrid
+        if let shown, shown.scene.size != shown.focus.size {
+            overlay.focus = shown.focus
+            overlay.tileSize = shown.focus.size
+        }
+        if let p = tileHover, let shown, editor.tileIndex > 0, !isSpaceDown, !editor.isStroking, editor.tool.usesBrush || editor.tool.drawsColor {
+            overlay.cursor = Raster.brushRect(at: PixelPoint(p.x + shown.focus.x, p.y + shown.focus.y), size: editor.tool.usesBrush ? editor.brushSize : 1)
+            if editor.tool == .pencil { overlay.cursorIndex = editor.foreground }
+        }
+        let o = origin
+        let blank = RenderScene(size: PixelSize(8, 8), layers: [], palette: editor.sprite.palette, isIndexZeroTransparent: true)
+        Renderer.render(
+            shown?.scene ?? blank, overlay: overlay,
+            viewport: RenderViewport(origin: SIMD2(Float(o.x), Float(o.y)), scale: Float(zoom), contentScale: Float(backing),
+                                     isDark: effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua),
+            layers: editor.tileTextures, pass: pass, present: drawable)
     }
 
     // MARK: Viewport
@@ -203,13 +245,13 @@ final class CanvasView: MTKView, SpriteDisplay, NSUserInterfaceValidations {
     }
 
     private func pixel(_ event: NSEvent) -> PixelPoint {
-        let p = imagePoint(drawablePoint(event))
-        return PixelPoint(Int(p.x.rounded(.down)), Int(p.y.rounded(.down)))
+        let p = imagePoint(drawablePoint(event)), o = pictureOrigin
+        return PixelPoint(Int(p.x.rounded(.down)) - o.x, Int(p.y.rounded(.down)) - o.y)
     }
 
     private func clampCenter() {
         isFitted = false
-        let s = editor.sprite.size
+        let s = pictureSize
         center.x = min(max(center.x, 0), Double(s.width))
         center.y = min(max(center.y, 0), Double(s.height))
     }
@@ -230,7 +272,7 @@ final class CanvasView: MTKView, SpriteDisplay, NSUserInterfaceValidations {
     func zoomToFit() { needsFit = true; needsDisplay = true }
 
     private func fit() {
-        let s = editor.sprite.size
+        let s = pictureSize
         center = CGPoint(x: Double(s.width) / 2, y: Double(s.height) / 2)
         let ratio = 0.9 * min(visibleArea.width / Double(s.width), visibleArea.height / Double(s.height))
         // Integer zooms only, so every pixel is the same size.
@@ -272,8 +314,17 @@ final class CanvasView: MTKView, SpriteDisplay, NSUserInterfaceValidations {
 
     // MARK: Pointer
 
+    private var tileHover: PixelPoint?
+
     private func updateHover(_ event: NSEvent) {
         let p = pixel(event)
+        if pane == .tile {
+            let inside = editor.sprite.tileset?.tileSize.bounds.contains(p) == true
+            tileHover = inside ? p : nil
+            editor.isPointerInTilePane = true
+            needsDisplay = true
+            return
+        }
         let inside = editor.sprite.size.bounds.contains(p)
         let new = inside ? p : nil
         if editor.hover != new {
@@ -283,7 +334,10 @@ final class CanvasView: MTKView, SpriteDisplay, NSUserInterfaceValidations {
     }
 
     override func mouseMoved(with event: NSEvent) { updateHover(event) }
-    override func mouseExited(with event: NSEvent) { editor.hover = nil; needsDisplay = true }
+    override func mouseExited(with event: NSEvent) {
+        if pane == .stage { editor.hover = nil } else { tileHover = nil; editor.isPointerInTilePane = false }
+        needsDisplay = true
+    }
 
     override func cursorUpdate(with event: NSEvent) { updateCursor() }
     private func updateCursor() {
@@ -302,12 +356,13 @@ final class CanvasView: MTKView, SpriteDisplay, NSUserInterfaceValidations {
         }
         isSecondaryStroke = secondary
         if editor.tool == .tracing {
+            guard pane == .stage else { return }
             // Corners can be grabbed from a little way off, whatever the zoom.
             if !secondary { editor.tracingDown(at: imagePoint(drawablePoint(event)), reach: 9 * backing / zoom) }
             return
         }
         NSEvent.isMouseCoalescingEnabled = false // Keep every sample of a fast stroke.
-        editor.pointerDown(at: pixel(event), secondary: secondary, modifiers: event.modifierFlags)
+        editor.pointerDown(at: pixel(event), in: pane, secondary: secondary, modifiers: event.modifierFlags)
     }
 
     private func drag(_ event: NSEvent) {
@@ -354,22 +409,27 @@ final class CanvasView: MTKView, SpriteDisplay, NSUserInterfaceValidations {
 
     /// Single-key tool shortcuts, which must not fire while someone is typing a layer name.
     private func handleKey(_ event: NSEvent) -> Bool {
-        if event.type == .keyUp, isSpaceDown, event.keyCode == 49 {
-            releaseSpace()
-            updateCursor()
+        if event.type == .keyUp, event.keyCode == 49, let held = [self, editor.tileCanvas].compactMap({ $0 }).first(where: \.isSpaceDown) {
+            held.releaseSpace()
+            held.updateCursor()
             return true
         }
         guard let window, !(window.firstResponder is NSText), window.attachedSheet == nil,
               event.modifierFlags.isDisjoint(with: [.command, .control]),
               let key = event.charactersIgnoringModifiers?.lowercased() else { return false }
-        let canvasFocused = window.firstResponder === self
+        let focused = window.firstResponder as? CanvasView
+        let canvasFocused = focused != nil && focused?.editor === editor
         // Option is only a modifier for fine tracing nudges.
         if event.modifierFlags.contains(.option) && !(editor.tool == .tracing && event.specialKey != nil) { return false }
 
         if key == " " {
             guard canvasFocused else { return false }
             let down = event.type == .keyDown
-            if down != isSpaceDown { isSpaceDown = down; updateCursor(); needsDisplay = true }
+            if let focused, down != focused.isSpaceDown {
+                focused.isSpaceDown = down
+                focused.updateCursor()
+                focused.needsDisplay = true
+            }
             return true
         }
         guard event.type == .keyDown else { return false }
@@ -396,7 +456,7 @@ final class CanvasView: MTKView, SpriteDisplay, NSUserInterfaceValidations {
             }
             return true
         case .some(.delete), .some(.deleteForward), .some(.backspace):
-            guard canvasFocused, editor.selection != nil else { return false }
+            guard canvasFocused, editor.selection != nil || editor.activePane == .tile else { return false }
             editor.deleteSelection()
             return true
         case .some(.carriageReturn):
@@ -420,6 +480,8 @@ final class CanvasView: MTKView, SpriteDisplay, NSUserInterfaceValidations {
         switch key {
         case "x": editor.swapColors()
         case "t": editor.toggleTracing()
+        case "h" where editor.isTileLayer: editor.stampFlipX.toggle()
+        case "j" where editor.isTileLayer: editor.stampFlipY.toggle()
         case "[": editor.brushSize -= 1
         case "]": editor.brushSize += 1
         case ",": editor.stepFrame(-1)
@@ -471,7 +533,7 @@ final class CanvasView: MTKView, SpriteDisplay, NSUserInterfaceValidations {
     func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         switch item.action {
         case #selector(paste(_:)): editor.canPaste
-        case #selector(delete(_:)): editor.selection != nil
+        case #selector(delete(_:)): editor.selection != nil || editor.activePane == .tile
         default: true
         }
     }
@@ -479,8 +541,9 @@ final class CanvasView: MTKView, SpriteDisplay, NSUserInterfaceValidations {
 
 struct SpriteCanvas: NSViewRepresentable {
     let editor: Editor
+    var pane = Editor.Pane.stage
     var insets = NSEdgeInsets()
-    func makeNSView(context: Context) -> CanvasView { CanvasView(editor: editor) }
+    func makeNSView(context: Context) -> CanvasView { CanvasView(editor: editor, pane: pane) }
     func updateNSView(_ view: CanvasView, context: Context) { view.overlayInsets = insets }
 }
 

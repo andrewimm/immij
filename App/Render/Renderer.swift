@@ -18,13 +18,23 @@ struct RenderScene {
 
 struct RenderOverlay {
     var pixelGrid = false
-    var tileSize: Int?
+    var tileSize: PixelSize?
+    /// The part of the scene being edited; the rest is dimmed.
+    var focus: PixelRect?
+    var highlight: RenderHighlight?
     var selection: PixelRect?
     var cursor: PixelRect?
     /// Palette index shown under the cursor, or -1 for outline only.
     var cursorIndex = -1
     var phase: Float = 0
     var tracing: RenderTracing?
+}
+
+/// Every cell of a map using one tile.
+struct RenderHighlight: Equatable {
+    var map: TileMap
+    var tile: Int
+    var tileSize: PixelSize
 }
 
 struct RenderTracing {
@@ -124,6 +134,26 @@ enum Renderer {
         d.storageMode = .shared
         return device.makeTexture(descriptor: d)
     }
+    private static func makeMarks(_ w: Int, _ h: Int, _ bytes: [UInt8]) -> MTLTexture? {
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Uint, width: w, height: h, mipmapped: false)
+        d.usage = .shaderRead
+        let t = device.makeTexture(descriptor: d)
+        t?.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: bytes, bytesPerRow: w)
+        return t
+    }
+    fileprivate static let blankMarks = makeMarks(1, 1, [0])!
+
+    /// The last highlight drawn. One is enough: only the stage under the pointer has one.
+    private static var marksCache: (key: RenderHighlight, texture: MTLTexture)?
+
+    private static func highlightTexture(_ h: RenderHighlight) -> MTLTexture? {
+        if let c = marksCache, c.key == h { return c.texture }
+        guard let t = makeMarks(h.map.size.width, h.map.size.height, h.map.marks(of: h.tile)) else { return nil }
+        marksCache = (h, t)
+        return t
+    }
+    static func forgetHighlight() { marksCache = nil }
+
     fileprivate static let blankPicture: MTLTexture = {
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 1, height: 1, mipmapped: false)
         d.usage = .shaderRead
@@ -166,7 +196,11 @@ enum Renderer {
         var flags = 0
         if scene.isIndexZeroTransparent { flags |= ImmijFlagTransparent }
         if overlay.pixelGrid && viewport.scale >= 6 * viewport.contentScale { flags |= ImmijFlagPixelGrid }
-        if let t = overlay.tileSize, Float(t) * viewport.scale >= 8 { flags |= ImmijFlagTileGrid }
+        if let t = overlay.tileSize, Float(min(t.width, t.height)) * viewport.scale >= 8 { flags |= ImmijFlagTileGrid }
+        if overlay.focus != nil { flags |= ImmijFlagFocus }
+        let marks = overlay.highlight.flatMap(highlightTexture)
+        if marks != nil { flags |= ImmijFlagHighlight }
+        let tile = overlay.highlight?.tileSize ?? overlay.tileSize ?? PixelSize(8, 8)
         if overlay.selection != nil { flags |= ImmijFlagSelection }
         if overlay.cursor != nil { flags |= ImmijFlagCursor }
 
@@ -186,6 +220,8 @@ enum Renderer {
             imageSize: SIMD2(Int32(scene.size.width), Int32(scene.size.height)),
             cursor: rect(overlay.cursor),
             selection: rect(overlay.selection),
+            focus: rect(overlay.focus),
+            tileSize: SIMD2(Int32(tile.width), Int32(tile.height)),
             tracing: place.map { SIMD4(Float($0.x), Float($0.y), Float($0.width), Float($0.height)) } ?? SIMD4(0, 0, 1, 1),
             surround: gray(dark ? 0.11 : 0.90),
             checkerA: gray(dark ? 0.25 : 1.0),
@@ -197,7 +233,6 @@ enum Renderer {
             layerCount: Int32(layerCount),
             onionCount: Int32(onionCount),
             cursorIndex: Int32(overlay.cursorIndex),
-            tileSize: Int32(overlay.tileSize ?? 8),
             flags: Int32(flags))
 
         // Out-of-range indices can't occur in a valid document; magenta makes a bug obvious.
@@ -215,6 +250,7 @@ enum Renderer {
         encoder.setFragmentTexture(layers, index: 0)
         encoder.setFragmentTexture(onions, index: 1)
         encoder.setFragmentTexture(overlay.tracing?.texture ?? blankPicture, index: 2)
+        encoder.setFragmentTexture(marks ?? blankMarks, index: 3)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
         if let drawable { buffer.present(drawable) }

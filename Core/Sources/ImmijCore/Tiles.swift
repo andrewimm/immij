@@ -121,6 +121,9 @@ public struct TileMap: Hashable, Sendable {
         }
     }
 
+    /// 1 where a cell uses `tile`, else 0.
+    public func marks(of tile: Int) -> [UInt8] { raw.map { Int($0 & 0xFFFF) == tile ? 1 : 0 } }
+
     public var maxTile: Int { raw.reduce(0) { max($0, Int($1 & 0xFFFF)) } }
 
     // MARK: Text

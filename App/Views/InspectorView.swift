@@ -4,6 +4,7 @@ import SwiftUI
 struct InspectorView: View {
     @Bindable var editor: Editor
     @Binding var isImportingTracing: Bool
+    @Binding var asksTileSize: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -11,7 +12,7 @@ struct InspectorView: View {
             Divider()
             TracingPanel(editor: editor, isImporting: $isImportingTracing)
             Divider()
-            LayersPanel(editor: editor)
+            LayersPanel(editor: editor, asksTileSize: $asksTileSize)
         }
     }
 }
@@ -32,10 +33,15 @@ struct ToolOptions: View {
             }
             if editor.tool.hasFilledOption { Toggle("Filled", isOn: $editor.isFilled) }
             if editor.tool == .fill { Toggle("Contiguous", isOn: $editor.isFillContiguous) }
+            if editor.isTileLayer {
+                Toggle("Draw on stage", isOn: $editor.drawsOnStage)
+                    .help("Draw pixels on the stage. Every copy of a tile you touch changes, outlined in orange.")
+            }
             if let hint {
                 // Not fixedSize: at the minimum-width probe that wraps per character and inflates the window.
                 Text(hint).font(.caption).foregroundStyle(.secondary).lineLimit(3).layoutPriority(1)
             }
+            if !editor.isTileLayer {
             Divider()
             HStack {
                 Toggle("Tile grid", isOn: $editor.showsTileGrid)
@@ -46,6 +52,7 @@ struct ToolOptions: View {
                 .labelsHidden()
                 .fixedSize()
                 .disabled(!editor.showsTileGrid)
+            }
             }
             if editor.showsOnionSkin {
                 StepperRow(title: "Onion before", value: $editor.onionBefore, range: 0...4)
@@ -84,6 +91,7 @@ struct StepperRow: View {
 
 struct LayersPanel: View {
     @Bindable var editor: Editor
+    @Binding var asksTileSize: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -99,6 +107,10 @@ struct LayersPanel: View {
             .scrollContentBackground(.hidden)
             HStack(spacing: 14) {
                 Button("Add Layer", systemImage: "plus") { editor.addLayer() }.help("Add layer")
+                Button("Add Tile Layer", systemImage: "squareshape.split.3x3") {
+                    if let set = editor.sprite.tileset { editor.addTileLayer(tileSize: set.tileSize) } else { asksTileSize = true }
+                }
+                .help("Add tile layer")
                 Button("Duplicate Layer", systemImage: "plus.square.on.square") { editor.duplicateLayer() }.help("Duplicate layer")
                 Button("Merge Down", systemImage: "arrow.down.to.line") { editor.mergeDown() }
                     .help("Merge into the layer below")
@@ -141,6 +153,9 @@ struct LayerRow: View {
             .accessibilityLabel(layer.isVisible ? "Hide \(layer.name)" : "Show \(layer.name)")
 
             Thumbnail(image: editor.layerThumbnail(layer.id)).frame(width: 28, height: 28)
+            if layer.isTiles {
+                Image(systemName: "squareshape.split.3x3").foregroundStyle(.secondary).accessibilityLabel("Tile layer")
+            }
 
             TextField("Layer name", text: $name)
                 .textFieldStyle(.plain)

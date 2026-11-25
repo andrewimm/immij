@@ -1,0 +1,168 @@
+import ImmijCore
+import SwiftUI
+
+/// The tileset, laid out and used like the palette.
+struct TilesPanel: View {
+    @Bindable var editor: Editor
+    @State private var isImporting = false
+    private let columns = [GridItem(.adaptive(minimum: 30, maximum: 40), spacing: 4)]
+
+    var body: some View {
+        let set = editor.sprite.tileset
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Tiles").font(.headline)
+                if let set { Text(verbatim: "\(set.tileSize.width) × \(set.tileSize.height)").font(.caption).foregroundStyle(.secondary) }
+                Spacer()
+                Button("Add Tile", systemImage: "plus") { editor.addTile() }
+                    .labelStyle(.iconOnly).buttonStyle(.borderless).help("Add a blank tile")
+                menu
+            }
+            HStack(spacing: 6) {
+                Text(editor.tileIndex == 0 ? "Empty" : "Tile \(editor.tileIndex)").font(.callout)
+                Spacer()
+                Toggle("Flip Horizontally", systemImage: "arrow.left.and.right", isOn: $editor.stampFlipX).help("Mirror the tile you place (H)")
+                Toggle("Flip Vertically", systemImage: "arrow.up.and.down", isOn: $editor.stampFlipY).help("Flip the tile you place (J)")
+            }
+            .labelStyle(.iconOnly)
+            .toggleStyle(.button)
+            ScrollView {
+                LazyVGrid(columns: columns, spacing: 4) {
+                    ForEach(0..<(set?.count ?? 0), id: \.self) { TileSwatch(editor: editor, index: $0) }
+                }
+                .padding(2)
+            }
+            .frame(minHeight: 60, maxHeight: 190)
+        }
+        .padding(12)
+        .fileImporter(isPresented: $isImporting, allowedContentTypes: [.immijSprite]) { result in
+            switch result {
+            case .success(let url): editor.importTiles(from: url)
+            case .failure(let error): editor.say(error.localizedDescription)
+            }
+        }
+    }
+
+    private var menu: some View {
+        Menu {
+            Button("Duplicate Tile") { editor.duplicateTile() }.disabled(editor.tileIndex == 0)
+            Button("Remove Tile", role: .destructive) { editor.removeTile(editor.tileIndex) }.disabled(editor.tileIndex == 0)
+            Divider()
+            Button("Make Selected Cells Unique") { editor.makeUnique() }.disabled(!editor.canMakeUnique)
+            Divider()
+            Button("Add Tiles From Document…") { isImporting = true }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel("Tile actions")
+    }
+}
+
+struct TileSwatch: View {
+    let editor: Editor
+    let index: Int
+
+    var body: some View {
+        let isSelected = editor.tileIndex == index
+        Thumbnail(image: index == 0 ? nil : editor.tileThumbnail(index))
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if index == 0 { Image(systemName: "circle.slash").foregroundStyle(.red) }
+            }
+            .overlay {
+                if isSelected { RoundedRectangle(cornerRadius: 4).strokeBorder(.tint, lineWidth: 3) }
+            }
+            .contentShape(.rect)
+            .onTapGesture { editor.tileIndex = index }
+            .draggable("tile:\(index)")
+            .dropDestination(for: String.self) { items, _ in
+                guard let item = items.first, item.hasPrefix("tile:"), let from = Int(item.dropFirst(5)) else { return false }
+                editor.moveTile(from: from, to: index)
+                return true
+            }
+            .contextMenu {
+                if index > 0 {
+                    Button("Duplicate Tile") { editor.tileIndex = index; editor.duplicateTile() }
+                    Button("Remove Tile", role: .destructive) { editor.removeTile(index) }
+                }
+            }
+            .help(index == 0 ? "Empty: places nothing" : "Tile \(index), used \(editor.tileUse(index)) times")
+            .accessibilityLabel(index == 0 ? "Empty tile" : "Tile \(index)")
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// Where tiles are drawn, beside the stage where they're placed.
+struct TilePane: View {
+    @Bindable var editor: Editor
+    let bottomInset: Double
+
+    var body: some View {
+        SpriteCanvas(editor: editor, pane: .tile, insets: NSEdgeInsets(top: 0, left: 62, bottom: bottomInset, right: 0))
+            .ignoresSafeArea(edges: .vertical)
+            .overlay(alignment: .top) {
+                HStack {
+                    Text(editor.tileIndex == 0 ? "No tile selected" : "Tile \(editor.tileIndex)").font(.callout)
+                    Picker("Surroundings", selection: $editor.tileContext) {
+                        Text("Repeating").tag(Editor.TileContext.repeating)
+                        Text("On Stage").tag(Editor.TileContext.stage)
+                        Text("None").tag(Editor.TileContext.none)
+                    }
+                    .labelsHidden().fixedSize()
+                    .help("What to show around the tile. On Stage uses the last cell you placed or picked.")
+                }
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .glassEffect()
+                .padding(10)
+            }
+    }
+}
+
+struct TileSizeSheet: View {
+    let editor: Editor
+    @Environment(\.dismiss) private var dismiss
+    @State private var width = 8
+    @State private var height = 8
+
+    private var size: PixelSize { PixelSize(width, height) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                Picker("Tile size", selection: Binding { width == height && [8, 16].contains(width) ? width : 0 } set: { if $0 > 0 { width = $0; height = $0 } }) {
+                    Text("8 × 8").tag(8)
+                    Text("16 × 16").tag(16)
+                    Text("Custom").tag(0)
+                }
+                .pickerStyle(.segmented)
+                TextField("Width", value: $width, format: .number.grouping(.never))
+                TextField("Height", value: $height, format: .number.grouping(.never))
+                Text(note).font(.callout).foregroundStyle(.secondary)
+            }
+            .formStyle(.grouped)
+            .scrollDisabled(true)
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Add Tile Layer") {
+                    editor.addTileLayer(tileSize: size)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(!Tileset.isValid(size))
+            }
+            .padding([.horizontal, .bottom], 20)
+        }
+        .frame(width: 400)
+    }
+
+    private var note: String {
+        guard Tileset.isValid(size) else { return "Tiles can be \(Tileset.sideRange.lowerBound) to \(Tileset.sideRange.upperBound) pixels on a side." }
+        let c = editor.sprite.size
+        if c.width % width != 0 || c.height % height != 0 {
+            return "The \(c.width) × \(c.height) canvas isn't a whole number of tiles, so tiles at the right or bottom edge will be cut off."
+        }
+        return "The stage will be \(c.width / width) × \(c.height / height) tiles. The tile size is fixed for this document."
+    }
+}

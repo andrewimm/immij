@@ -13,6 +13,8 @@ enum {
     ImmijFlagTracingBelow   = 1 << 5,
     ImmijFlagTracingAbove   = 1 << 6,
     ImmijFlagTracingHandles = 1 << 7,
+    ImmijFlagFocus       = 1 << 8, // dim everything outside `focus`
+    ImmijFlagHighlight   = 1 << 9, // outline cells marked in the highlight texture
 };
 
 typedef struct {
@@ -20,6 +22,8 @@ typedef struct {
     simd_int2 imageSize;
     simd_int4 cursor;      // x, y, width, height in image pixels
     simd_int4 selection;
+    simd_int4 focus;
+    simd_int2 tileSize;
     simd_float4 tracing;   // x, y, width, height in image pixels, fractional
     simd_float4 surround;  // colour outside the canvas
     simd_float4 checkerA;
@@ -31,7 +35,6 @@ typedef struct {
     int layerCount;
     int onionCount;
     int cursorIndex;       // palette index to preview under the brush, or -1
-    int tileSize;
     int flags;
 } ImmijUniforms;
 

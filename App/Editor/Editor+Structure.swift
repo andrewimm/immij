@@ -28,7 +28,7 @@ extension Editor {
     var canMergeDown: Bool {
         guard let i = sprite.layerIndex(layerID), i > 0 else { return false }
         let pair = sprite.layers[(i - 1)...i]
-        return pair.allSatisfy { $0.isVisible && !$0.isLocked }
+        return !sprite.layers[i - 1].isTiles && pair.allSatisfy { $0.isVisible && !$0.isLocked }
     }
 
     func mergeDown() {

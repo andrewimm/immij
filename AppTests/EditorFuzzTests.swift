@@ -41,9 +41,9 @@ import Testing
     func note(_ s: String) { log.append(s) }
     func one() throws {
         undo.beginUndoGrouping()
-        let k = rnd(40)
+        let k = rnd(44)
         switch k {
-        case 0...5: let p = pt(); note("down \(ed.tool) \(p) sel \(String(describing: ed.selection))"); ed.pointerDown(at: p, secondary: rnd(4) == 0, modifiers: mods())
+        case 0...5: let p = pt(); note("down \(ed.tool) \(p) sel \(String(describing: ed.selection))"); ed.pointerDown(at: p, in: ed.isTileLayer && rnd(3) == 0 ? .tile : .stage, secondary: rnd(4) == 0, modifiers: mods())
         case 6...11: let p = pt(); note("drag \(p)"); ed.pointerDragged(to: p, secondary: rnd(4) == 0, modifiers: mods())
         case 12...14: note("up"); ed.pointerUp()
         case 15...17: let t = Tool.allCases[rnd(Tool.allCases.count)]; note("tool \(t)"); ed.tool = t
@@ -65,6 +65,14 @@ import Testing
         case 34: note("lock/vis"); let l = ed.layerID; if rnd(2) == 0 { ed.edit("L") { $0.updateLayer(l) { $0.isLocked.toggle() } } } else { ed.edit("V") { $0.updateLayer(l) { $0.isVisible.toggle() } } }
         case 35: note("opts"); ed.brushSize = rnd(50) - 5; ed.isFilled.toggle(); ed.isPixelPerfect = rnd(2) == 0; ed.isFillContiguous = rnd(2) == 0; ed.showsOnionSkin = rnd(2) == 0; ed.onionBefore = rnd(5); ed.onionAfter = rnd(5)
         case 36: note("play"); ed.togglePlayback()
+        case 39: note("tiles"); [
+            { if self.ed.sprite.layers.count < 9 { self.ed.addTileLayer(tileSize: PixelSize(4 + self.rnd(6), 4 + self.rnd(6))) } },
+            { if (self.ed.sprite.tileset?.count ?? 99) < 30 { self.ed.addTile() } }, { self.ed.duplicateTile() }, { self.ed.removeTile(self.rnd(8)) },
+            { self.ed.moveTile(from: self.rnd(8), to: self.rnd(8)) }, { self.ed.makeUnique() }, { self.ed.rasterizeLayer() },
+            { self.ed.drawsOnStage.toggle() }, { self.ed.tileIndex = self.rnd(max(1, self.ed.sprite.tileset?.count ?? 1)) }, { self.ed.stampFlipX.toggle() }, { self.ed.stampFlipY.toggle() },
+            { self.ed.tileContext = Editor.TileContext.allCases[self.rnd(3)] }, { self.ed.isPointerInTilePane.toggle() }, { self.ed.hover = self.pt() },
+            { if let l = self.ed.sprite.layers.last(where: \.isTiles) { self.ed.selectLayer(l.id) } },
+        ][rnd(15)]()
         case 38: note("tracing"); [
             { self.ed.setTracing(self.picture, name: "t") }, { self.ed.removeTracing() }, { self.ed.toggleTracing() },
             { self.ed.nudgeTracing(Double(self.rnd(9)) - 4.5, 0.1) },
@@ -72,6 +80,7 @@ import Testing
             { self.ed.tracingDown(at: CGPoint(x: self.rnd(30), y: self.rnd(30)), reach: 2); self.ed.tracingDragged(to: CGPoint(x: self.rnd(90) - 30, y: self.rnd(90) - 30)) },
         ][rnd(6)]()
         case 37: if rnd(25) == 0 { let s = PixelSize(1 + rnd(24), 1 + rnd(24)); note("configure \(s)"); undo.endUndoGrouping(); ed.configure(Sprite(size: s, palette: Palette.builtIns[rnd(3)])); undo.beginUndoGrouping() }
+        case 42, 43: note("tile focus"); if let l = ed.sprite.layers.last(where: \.isTiles) { ed.selectLayer(l.id) } else if ed.sprite.layers.count < 9 { ed.addTileLayer(tileSize: PixelSize(5, 4)) }
         default: undo.endUndoGrouping()
             let was = ed.sprite; let n = 1 + rnd(6); var did = 0
             note("undo x\(n)"); for _ in 0..<n where undo.canUndo { undo.undo(); did += 1; try check() }
@@ -88,7 +97,17 @@ import Testing
         if let t = s.tracing, !Tracing.scaleRange.contains(t.scale) || !Tracing.positionRange.contains(t.x) { throw fail("tracing placement") }
         if ed.document.sprite != s { throw fail("document out of sync") }
         for (k, b) in s.cels { if b.size != s.size || b.isBlank || s.layerIndex(k.layer) == nil || !s.frames.contains(where: { $0.id == k.frame }) { throw fail("bad cel") }; if Int(b.pixels.max()!) >= s.palette.count { throw fail("index \(b.pixels.max()!) >= \(s.palette.count)") } }
-        if let l = ed.live { if l.bitmap.size != s.size { throw fail("live size") }; if Int(l.bitmap.pixels.max()!) >= s.palette.count { throw fail("live index") } }
+        switch ed.live {
+        case .cel(_, let b): if b.size != s.size || Int(b.pixels.max()!) >= s.palette.count { throw fail("live cel") }
+        case .tiles(let set, _, let map): if set.tiles.contains(where: { Int($0.pixels.max()!) >= s.palette.count }) || (map.map { $0.maxTile >= set.count } ?? false) { throw fail("live tiles") }
+        case nil: break
+        }
+        if ed.tileIndex < 0 || ed.tileIndex > max(0, (s.tileset?.count ?? 1) - 1) { throw fail("tileIndex \(ed.tileIndex)") }
+        if let set = s.tileset {
+            if !set.tiles[0].isBlank || set.tiles.contains(where: { $0.size != set.tileSize || Int($0.pixels.max()!) >= s.palette.count }) { throw fail("bad tileset") }
+            for (k, m) in s.maps { if m.size != s.grid || m.isBlank || m.maxTile >= set.count || !s.isTileLayer(k.layer) || !s.frames.contains(where: { $0.id == k.frame }) { throw fail("bad map") } }
+        } else if !s.maps.isEmpty || s.layers.contains(where: \.isTiles) { throw fail("tiles without a tileset") }
+        if s.cels.keys.contains(where: { s.isTileLayer($0.layer) }) { throw fail("pixels on a tile layer") }
         if s.frames.contains(where: { !Frame.durationRange.contains($0.durationMS) }) { throw fail("duration") }
     }
     func run() throws {
@@ -101,7 +120,9 @@ import Testing
                 sc.isIndexZeroTransparent = false
                 let opaque = renderBGRA(sc, ed.layerTextures, ed.onionTextures)
                 sc.onions = []
-                let flat = Sprite.flatten(sc.layers, size: sc.size)
+                let flat = Sprite.flatten(sc.layers.map { LayerContent.pixels($0) }, size: sc.size)
+                _ = ed.tileHighlight; for t in 0..<(ed.sprite.tileset?.count ?? 0) { _ = ed.tileThumbnail(t) }
+                if let t = ed.tileScene { var q = t.scene; q.isIndexZeroTransparent = false; let g = renderBGRA(q, ed.tileTextures); let f = Sprite.flatten(q.layers.map { LayerContent.pixels($0) }, size: q.size).pixels.flatMap { v -> [UInt8] in let c = q.palette[Int(v)]; return [c.b, c.g, c.r, 255] }; if g != f { throw fail("tile pane GPU != CPU") } }
                 let got = renderBGRA(sc, ed.layerTextures)
                 let want = flat.pixels.flatMap { v -> [UInt8] in let c = sc.palette[Int(v)]; return [c.b, c.g, c.r, 255] }
                 if got != want { throw fail("GPU != CPU \(sc.size) layers \(sc.layers.count)") }

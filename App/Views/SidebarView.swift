@@ -9,6 +9,10 @@ struct SidebarView: View {
         VStack(spacing: 0) {
             PreviewPanel(editor: editor)
             Divider()
+            if editor.isTileLayer {
+                TilesPanel(editor: editor)
+                Divider()
+            }
             PalettePanel(editor: editor)
         }
     }

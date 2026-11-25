@@ -50,7 +50,13 @@ final class Editor {
     private(set) var frameIndex = 0 { didSet { notifyDisplays() } }
 
     // Tiles
-    var tileIndex = 1 { didSet { if tileIndex != oldValue { endStroke(); notifyDisplays() } } }
+    var tileIndex = 0 {
+        didSet {
+            guard tileIndex != oldValue else { return }
+            if stroke?.tool != .eyedropper { endStroke() } // Picking a tile is itself a stroke.
+            notifyDisplays()
+        }
+    }
     var stampFlipX = false { didSet { notifyDisplays() } }
     var stampFlipY = false { didSet { notifyDisplays() } }
     /// Pixel tools on the stage change the tiles underneath.
@@ -128,6 +134,7 @@ final class Editor {
         onionTextures.purge()
         playbackTextures.purge()
         tileTextures.purge()
+        Renderer.forgetHighlight()
         tracingPicture = nil
     }
     @ObservationIgnored private(set) var isClosed = false

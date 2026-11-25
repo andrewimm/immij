@@ -32,7 +32,8 @@ fragment float4 immij_fragment(Vertex in [[stage_in]],
                                constant float4 *onionTints [[buffer(2)]],
                                texture2d_array<uint> layers [[texture(0)]],
                                texture2d_array<uint> onions [[texture(1)]],
-                               texture2d<float> tracing [[texture(2)]]) {
+                               texture2d<float> tracing [[texture(2)]],
+                               texture2d<uint> highlight [[texture(3)]]) {
     float2 pos = in.position.xy;
     float2 imagePos = (pos - u.origin) / u.scale;
     int2 p = int2(floor(imagePos));
@@ -75,8 +76,19 @@ fragment float4 immij_fragment(Vertex in [[stage_in]],
         if (index != 0) { color = float4(palette[index]) / 255.0; }
         if (u.flags & ImmijFlagTracingAbove) { color.rgb = blendTracing(color.rgb, traced, u, true); }
 
+        if ((u.flags & ImmijFlagFocus) && !inRect(p, u.focus)) { color.rgb = mix(color.rgb, u.surround.rgb, 0.6); }
+
         float2 fromEdge = pos - (u.origin + float2(p) * u.scale);
         bool2 edge = fromEdge < 1.0;
+        if (u.flags & ImmijFlagHighlight) {
+            int2 cell = p / u.tileSize;
+            if (highlight.read(uint2(cell)).r != 0) {
+                float2 lo = pos - (u.origin + float2(cell * u.tileSize) * u.scale);
+                float2 hi = float2(u.tileSize) * u.scale - lo;
+                float w = 1.5 * u.contentScale;
+                if (any(lo < w) || any(hi < w)) { color.rgb = mix(color.rgb, float3(1.0, 0.62, 0.0), 0.85); }
+            }
+        }
         if (u.flags & ImmijFlagTileGrid) {
             bool2 tile = edge && (p % u.tileSize == 0) && (p != 0);
             if (any(tile)) { color.rgb = mix(color.rgb, float3(0.15, 0.55, 1.0), 0.75); }
