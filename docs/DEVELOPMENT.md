@@ -1,0 +1,88 @@
+# Developing Immij
+
+How Immij is built, tested and laid out. For what it does, see the [README](../README.md).
+
+## Build
+
+    brew install xcodegen          # once
+    xcodegen generate              # makes Immij.xcodeproj from project.yml
+    open Immij.xcodeproj
+
+## Install and upgrade
+
+    scripts/install.sh
+
+Tests, builds, checks and installs to `/Applications`, or upgrades what's there. Quit Immij
+first. The previous version goes to the Trash, so putting it back undoes an upgrade.
+
+For a release, bump `MARKETING_VERSION` in `project.yml`; the build number is stamped for you.
+When the file format changes, bump `SpriteFile.currentVersion` and keep reading older versions:
+an older app refuses a newer document rather than damaging it.
+
+## Tests
+
+`swift test --package-path Core` for the model and codecs, and the Immij scheme's
+Test action for the editor and GPU renderer.
+
+## Layout
+
+- `Core/` is a UI-free Swift package: sprite model, rasterisation, codecs, file format.
+- `App/Render/` is the Metal renderer. Layers are 8-bit index textures; the fragment shader
+  composites them and looks up the palette, so recolouring never rewrites pixels.
+- `App/Editor/` is document and editing state. All edits go through `Editor.commit`.
+- `App/Views/` is the interface.
+- `Extensions/` holds the Finder thumbnail and Quick Look extensions: thin wrappers over
+  `FinderPreview` and `SpriteReader` in Core, which never decode more than they show.
+
+Test builds register themselves as `.immij` handlers. Build them with `IMMIJ_BUNDLE_ID=...` and
+run `lsregister -u` on the copy afterwards, or Finder may open documents with one.
+
+## Model
+
+- Every pixel is a palette index (up to 256 colors). Colors are opaque.
+- Index 0 is see-through in layers. Per sprite, it exports as transparent or as palette entry 0.
+- No layer opacity or blending, so flattened art is always losslessly indexed.
+
+## Tiles
+
+A tile is to the stage what a color is to a sprite. A tile layer holds a map of cells, each a
+tile number plus flips; one tileset per document is shared by every tile layer; tile 0 is empty.
+Where you draw decides what you do: pixels in the tile pane, whole tiles on the stage. With Draw
+on Stage, pixels drawn on the stage are written back through the map into the tiles.
+
+Convert to Tiles cuts a pixel layer along the grid, reusing identical and mirrored pieces; it
+reproduces the layer exactly or is refused. Tileset + Map exports an indexed PNG (tile N is
+square N, the empty tile first) with Tiled JSON (`.tmj`) or CSV maps. Pixel layers aren't in it.
+
+Every stroke targets an `Editor.Surface`. Map strokes run the pixel tools on a grid-sized mask.
+Tile layers are expanded to pixels on the CPU for frames on screen; looking tiles up in the
+shader instead is the next step if big stages need it (2048² redraws in 9 ms, 4096² in about 30).
+
+## `.immij` format
+
+A package folder:
+
+    manifest.json   version, size, layers (bottom to top), frames with durations, cel list
+    palette.json    { "name", "colors": ["#RRGGBB", ...] }
+    cels/*.png      8-bit indexed PNG per non-blank layer/frame pair, full canvas size
+    tileset.png     every tile in one 8-bit indexed PNG (version 3)
+    maps/*.csv      tile numbers for a layer and frame; `h` and `v` mark flips (version 3)
+    tracing/*       the picture being traced, original bytes (version 2)
+
+Files are stamped with the oldest version that can hold them: 1, 2 with a tracing, 3 with tiles.
+
+## Memory rules
+
+- Undo stores compressed XOR deltas (`SpriteDelta`), never sprite copies; 500 levels.
+- Pixels exist once on the CPU and once on the GPU. Canvas and preview share a `TextureStack`.
+- Metal views are the size of what's on screen, never the size of the art.
+- Thumbnails are at most 88 px and sampled directly from cels.
+- Blank cels aren't stored or uploaded.
+- Profile with the display awake: SwiftUI defers releasing windows that can't be seen.
+
+## Roadmap
+
+1. Ruler guides: positions in the manifest, drawn as another shader overlay.
+2. Animation tags (named frame ranges), carried into the spritesheet JSON.
+3. Game Boy / GBC export: 2bpp tiles, deduplicated tilemaps, RGB555 palettes, with per-tile
+   4-color checks. The tile grid and indexed model are already what this needs.
