@@ -71,6 +71,9 @@ A package folder:
 
 Files are stamped with the oldest version that can hold them: 1, 2 with a tracing, 3 with tiles.
 
+The single-file `.imj` format, shared with the classic Mac OS version, is specified in
+[IMJ.md](IMJ.md) and implemented in `Core/Sources/ImmijCore/IMJ.swift`.
+
 ## Memory rules
 
 - Undo stores compressed XOR deltas (`SpriteDelta`), never sprite copies; 500 levels.

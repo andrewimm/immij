@@ -982,3 +982,195 @@ func expectedRGBA(_ b: IndexedBitmap, _ p: Palette) -> [UInt8] {
         #expect(try TileExport.tiledMap(s, frame: 0, name: "n", imageName: "n.png", columns: 16, scale: 2) == nil)
     }
 }
+
+@Suite struct IMJTests {
+    /// Structure without the random IDs, which `.imj` doesn't carry.
+    struct Shape: Equatable {
+        let size: PixelSize, palette: Palette, transparent: Bool
+        let layers: [String], frames: [Int]
+        let cels: [[UInt8]?], maps: [String?], tileset: Tileset?
+        let tracing: [String]?
+        init(_ s: Sprite) {
+            size = s.size; palette = s.palette; transparent = s.isIndexZeroTransparent
+            layers = s.layers.map { "\($0.name)|\($0.isVisible)|\($0.isLocked)|\($0.isTiles)" }
+            frames = s.frames.map(\.durationMS)
+            let keys = s.layers.flatMap { l in s.frames.map { CelKey(layer: l.id, frame: $0.id) } }
+            cels = keys.map { s.cels[$0]?.pixels }
+            maps = keys.map { s.maps[$0]?.csv }
+            tileset = s.tileset
+            tracing = s.tracing.map { t in ["\(t.name)", "\(t.x)", "\(t.y)", "\(t.scale)", "\(t.opacity)", "\(t.isVisible)", "\(t.isAbove)", "\(t.image.data.hashValue)", "\(t.image.data.count)"] }
+        }
+    }
+
+    typealias Chunk = (id: String, body: [UInt8])
+    func chunks(_ d: Data) -> [Chunk] {
+        let b = [UInt8](d)
+        var out: [Chunk] = [], at = 12
+        while at + 8 <= b.count {
+            let n = b[(at + 4)..<(at + 8)].reduce(0) { $0 << 8 | Int($1) }
+            out.append((String(decoding: b[at..<(at + 4)], as: UTF8.self), Array(b[(at + 8)..<(at + 8 + n)])))
+            at += 8 + n + n % 2
+        }
+        return out
+    }
+    func form(_ cs: [Chunk]) -> Data {
+        var body = Array("IMJ ".utf8)
+        for c in cs {
+            body += Array(c.id.utf8) + UInt32(c.body.count).bigEndianBytes + c.body
+            if c.body.count % 2 == 1 { body.append(0) }
+        }
+        return Data(Array("FORM".utf8) + UInt32(body.count).bigEndianBytes + body)
+    }
+
+    func samples() -> [Sprite] {
+        var odd = Documents().sample()
+        for (i, ms) in [125, 10, 9999].enumerated() where i < odd.frames.count { odd.setDuration(ms, frame: i) }
+        odd.addFrame(after: 1, duplicating: true)
+        odd.setDuration(10000, frame: 2)
+        var unicode = Tracings().sample()
+        unicode.palette.name = "Ünïcode 🎨 – “quoted”"
+        var tiles = TileTests().sample()
+        tiles.isIndexZeroTransparent = false
+        var big = Sprite(size: PixelSize(4096, 3))
+        big.setCel(noise(4096, 3, colors: 24), for: CelKey(layer: big.layers[0].id, frame: big.frames[0].id))
+        return [Sprite(size: PixelSize(1, 1)), Documents().sample(), odd, unicode, tiles, big, TileConversions().picture()]
+    }
+
+    @Test func packBitsMatchesApplesExample() throws {
+        // Apple Technical Note TN1023: the canonical PackBits example.
+        let unpacked: [UInt8] = [0xAA, 0xAA, 0xAA, 0x80, 0x00, 0x2A, 0xAA, 0xAA, 0xAA, 0xAA, 0x80, 0x00, 0x2A, 0x22,
+                                 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA]
+        let packed: [UInt8] = [0xFE, 0xAA, 0x02, 0x80, 0x00, 0x2A, 0xFD, 0xAA, 0x03, 0x80, 0x00, 0x2A, 0x22, 0xF7, 0xAA]
+        var r = IMJ.Reader(packed)
+        #expect(try IMJ.unpackBits(&r, count: unpacked.count) == unpacked && r.remaining == 0)
+        #expect(IMJ.packBits(unpacked[...]) == packed, "and packs it the same way Apple's does")
+    }
+
+    @Test func packBitsRoundTripsAndStaysSmall() throws {
+        var rng: UInt64 = 5
+        for n in [1, 2, 3, 127, 128, 129, 130, 255, 256, 257, 1000, 4096] {
+            for style in 0..<4 {
+                let row = (0..<n).map { i -> UInt8 in
+                    rng = rng &* 6364136223846793005 &+ 1442695040888963407
+                    switch style { case 0: return UInt8(rng >> 56); case 1: return 7; case 2: return UInt8(i / 3 % 2); default: return UInt8(rng >> 62) }
+                }
+                let packed = IMJ.packBits(row[...])
+                var r = IMJ.Reader(packed)
+                #expect(try IMJ.unpackBits(&r, count: n) == row && r.remaining == 0)
+                #expect(packed.count <= n + (n + 127) / 128)
+            }
+        }
+    }
+
+    @Test func everyKindOfDocumentRoundTrips() throws {
+        for s in samples() {
+            let back = try IMJ.decode(IMJ.encode(s))
+            #expect(Shape(back) == Shape(s))
+            #expect(back.frames.indices.allSatisfy { back.flattened(frame: $0) == s.flattened(frame: $0) })
+        }
+    }
+
+    @Test func plainDocumentsStayPlain() {
+        let ids = chunks(IMJ.encode(Documents().sample())).map(\.id)
+        #expect(ids.prefix(4) == ["HEAD", "CLUT", "LAYR", "FRAM"])
+        #expect(!ids.contains("UNAM") && !ids.contains("MSEC") && !ids.contains("TRAC"))
+        #expect(chunks(IMJ.encode(samples()[3])).map(\.id).contains("UNAM"))
+    }
+
+    /// What Immij 1.0 would see: the newer chunks simply aren't there.
+    @Test func anOldReaderGetsTheNearestEquivalent() throws {
+        let s = samples()[3]
+        let old = try IMJ.decode(form(chunks(IMJ.encode(s)).filter { !["UNAM", "MSEC", "TRAC"].contains($0.id) }))
+        #expect(old.palette.name == "U\u{308}ni\u{308}code ? – “quoted”" || old.palette.name == "Ünïcode ? – “quoted”")
+        #expect(old.tracing == nil && old.flattened(frame: 0) == s.flattened(frame: 0))
+        let odd = samples()[2]
+        let oldOdd = try IMJ.decode(form(chunks(IMJ.encode(odd)).filter { $0.id != "MSEC" }))
+        #expect(oldOdd.frames.map(\.durationMS) == odd.frames.map { IMJ.milliseconds(IMJ.ticks($0.durationMS)) })
+        // 125 ms is 7.5 ticks, which rounds to 8: 133 ms. 10 ms becomes one tick: 17 ms.
+        #expect(oldOdd.frames.map(\.durationMS) == [133, 17, 10000])
+    }
+
+    /// An old editor renames a layer and retimes a frame without knowing UNAM and MSEC exist.
+    @Test func staleNewerDataLosesToOlderEdits() throws {
+        var s = samples()[3]
+        s.updateLayer(s.layers[0].id) { $0.name = "Kåre 🌱" }
+        s.setDuration(125, frame: 0)
+        var cs = chunks(IMJ.encode(s))
+        var renamed = s
+        renamed.updateLayer(s.layers[0].id) { $0.name = "Old name" }
+        renamed.palette.name = "Old palette"
+        renamed.setDuration(200, frame: 0)
+        let older = chunks(IMJ.encode(renamed))
+        for id in ["LAYR", "FRAM", "CLUT"] {
+            let i = cs.firstIndex { $0.id == id }!
+            cs[i] = older.first { $0.id == id }!
+        }
+        #expect(cs.contains { $0.id == "UNAM" } && cs.contains { $0.id == "MSEC" })
+        let back = try IMJ.decode(form(cs))
+        #expect(back.layers[0].name == "Old name" && back.frames[0].durationMS == 200 && back.palette.name == "Old palette")
+        #expect(back.layers[1].name == s.layers[1].name, "untouched names keep their Unicode")
+    }
+
+    /// Other tools wrote 16-bit colors that aren't exact multiples of 257.
+    @Test func colorsFromOtherToolsRoundToTheNearestShade() throws {
+        var cs = chunks(IMJ.encode(Sprite(size: PixelSize(1, 1), palette: Palette(name: "", colors: [RGB(0, 0, 0), RGB(0, 0, 0)]))))
+        let i = cs.firstIndex { $0.id == "CLUT" }!
+        // Index 1: 0x00FF, 0x8080 and 0xFF00 are 0.99, 128.0 and 254.01 in 8 bits, so 1, 128 and 254.
+        // Cutting off the low byte instead would give 0, 128 and 255.
+        cs[i].body = [0, 0, 2, 0, 0, 0, 0, 0, 0, 0x00, 0xFF, 0x80, 0x80, 0xFF, 0x00]
+        #expect(try IMJ.decode(form(cs)).palette[1] == RGB(1, 128, 254))
+    }
+
+    @Test func unknownChunksAreSkipped() throws {
+        var cs = chunks(IMJ.encode(samples()[4]))
+        cs.insert(("ZZZZ", [1, 2, 3]), at: 2)
+        cs.append(("abcd", []))
+        #expect(Shape(try IMJ.decode(form(cs))) == Shape(samples()[4]))
+    }
+
+    @Test func badTracingsAreDroppedNotRefused() throws {
+        var cs = chunks(IMJ.encode(samples()[3]))
+        let i = cs.firstIndex { $0.id == "TRAC" }!
+        cs[i].body = Array(cs[i].body.prefix(40)) + [0, 0, 0, 1, 2, 3]
+        let back = try IMJ.decode(form(cs))
+        #expect(back.tracing == nil && back.flattened(frame: 0) == samples()[3].flattened(frame: 0))
+    }
+
+    @Test func hostileFilesAreRefusedNotCrashed() throws {
+        let good = [UInt8](IMJ.encode(samples()[4]))
+        var rng: UInt64 = 9
+        func r(_ n: Int) -> Int { rng = rng &* 6364136223846793005 &+ 1442695040888963407; return Int((rng >> 33) % UInt64(max(1, n))) }
+        for n in stride(from: 0, to: good.count, by: max(1, good.count / 300)) { _ = try? IMJ.decode(Data(good.prefix(n))) }
+        for _ in 0..<3000 {
+            var b = good
+            for _ in 0..<(1 + r(4)) { b[r(b.count)] = [0, 0xFF, 0x80, 0x7F, UInt8(r(256))][r(5)] }
+            if let s = try? IMJ.decode(Data(b)) {
+                #expect(s.cels.values.allSatisfy { $0.size == s.size && Int($0.pixels.max()!) < s.palette.count })
+            }
+        }
+        #expect(throws: IMJ.Failure.notIMJ) { try IMJ.decode(Data("hello world!".utf8)) }
+        var newer = chunks(IMJ.encode(samples()[0]))
+        newer[0].body[1] = 2
+        #expect(throws: IMJ.Failure.newer(2)) { try IMJ.decode(form(newer)) }
+        // Many tiny chunks claiming a huge canvas: refused before unpacking any.
+        var bomb = chunks(IMJ.encode(Sprite(size: PixelSize(4096, 4096))))
+        let cel = [UInt8](repeating: 0, count: 4) + (0..<4096).flatMap { _ in [UInt8(0x81), 0, 0x81, 0] + [UInt8](repeating: 0, count: 0) }
+        bomb += (0..<200).map { _ in (id: "CEL ", body: cel) }
+        #expect(throws: IMJ.Failure.tooLarge) { try IMJ.decode(form(bomb)) }
+    }
+
+    /// The worked example in docs/IMJ.md must be exactly what the encoder writes.
+    @Test func theSpecsExampleIsTheEncodersOutput() throws {
+        var s = Sprite(size: PixelSize(2, 1), palette: Palette(name: "", colors: [RGB(0, 0, 0), RGB(255, 255, 255)]))
+        s.updateLayer(s.layers[0].id) { $0.name = "A" }
+        s.setCel(IndexedBitmap(size: s.size, pixels: [0, 1]), for: CelKey(layer: s.layers[0].id, frame: s.frames[0].id))
+        let spec = try String(contentsOf: URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../docs/IMJ.md"), encoding: .utf8)
+        let example = try #require(spec.components(separatedBy: "## Example").last?.components(separatedBy: "```")[1])
+        let hex = example.split(separator: "\n").flatMap { line in
+            line.split(separator: " ", omittingEmptySubsequences: true).prefix { $0.count == 2 && UInt8($0, radix: 16) != nil }
+        }
+        let encoded = [UInt8](IMJ.encode(s))
+        #expect(hex.map { UInt8($0, radix: 16)! } == encoded, "spec: \\(hex.count) bytes, encoder: \(encoded.count): \(encoded.map { String(format: "%02X", $0) }.joined(separator: " "))")
+        #expect(try IMJ.decode(Data(encoded)).cels.values.first?.pixels == [0, 1])
+    }
+}
