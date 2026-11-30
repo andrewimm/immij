@@ -1,0 +1,41 @@
+size 44 29
+transparent 0
+palette 496d6d696a203234 24
+color 0 0 0
+color 20 18 29
+color 58 53 71
+color 107 101 121
+color 163 157 171
+color 216 211 214
+color 251 247 239
+color 90 26 51
+color 163 43 59
+color 222 82 70
+color 244 147 90
+color 251 208 122
+color 23 58 52
+color 36 105 74
+color 79 160 90
+color 165 207 107
+color 27 37 88
+color 43 85 165
+color 63 151 214
+color 139 221 232
+color 69 32 99
+color 138 63 151
+color 210 115 174
+color 245 191 193
+tiles 8 8 7 cbb1fe10
+layer 1 4c617965722031
+layer 5 54696c65732032
+layer 5 54696c65732033
+frame 100
+frame 100
+cel 0 0 73bf3bf4
+map 1 0 82bdd15b
+map 1 1 b7ceb368
+map 2 0 2d51d6f2
+map 2 1 50c06dad
+flat 0 db08bda4
+flat 1 8a00e892
+tracing 0

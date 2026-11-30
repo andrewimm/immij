@@ -74,6 +74,24 @@ Files are stamped with the oldest version that can hold them: 1, 2 with a tracin
 The single-file `.imj` format, shared with the classic Mac OS version, is specified in
 [IMJ.md](IMJ.md) and implemented in `Core/Sources/ImmijCore/IMJ.swift`.
 
+## Classic Mac OS
+
+`classic/` is Immij for Mac OS 7.5 to 9 and Carbon, in C++ with the Toolbox, built with
+[Retro68](https://github.com/autc04/Retro68):
+
+- `classic/Core/` is the document model and `.imj` reading and writing: portable C++17 with no
+  Toolbox calls, so it's tested on this Mac.
+- `classic/App/` is the app. One source builds for 68k, PowerPC and Carbon.
+- `classic/build.sh` builds all three inside a Retro68 toolchain and makes `build/Immij.dsk`, an
+  HFS disk with the apps and the samples.
+- `classic/Tests/run.sh` runs the core's tests with the address and undefined-behavior sanitizers.
+
+The tests read files the Swift core wrote, in `classic/Tests/fixtures/`, and must read each the
+way Swift does: the same art, the same verdict on every broken file, the same bytes when saved.
+After changing the format or the Swift encoder, rewrite them with
+`IMMIJ_WRITE_FIXTURES=1 swift test --package-path Core --filter IMJFixtures`; the Swift tests
+fail while they're out of date.
+
 ## Memory rules
 
 - Undo stores compressed XOR deltas (`SpriteDelta`), never sprite copies; 500 levels.

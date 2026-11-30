@@ -1,0 +1,663 @@
+# base tiles.imj; each line: edits, then error or ok and a hash of the description
+cut 0 error
+cut 37 error
+cut 74 error
+cut 111 error
+cut 148 error
+cut 185 error
+cut 222 error
+cut 259 error
+cut 296 error
+cut 333 error
+cut 370 error
+cut 407 error
+cut 444 error
+cut 481 error
+cut 518 error
+cut 555 error
+cut 592 error
+cut 629 error
+cut 666 error
+cut 703 error
+cut 740 error
+cut 777 error
+cut 814 error
+cut 851 error
+cut 888 error
+cut 925 error
+cut 962 error
+cut 999 error
+cut 1036 error
+cut 1073 error
+cut 1110 error
+cut 1147 error
+cut 1184 error
+cut 1221 error
+cut 1258 error
+cut 1295 error
+cut 1332 error
+cut 1369 error
+cut 1406 error
+cut 1443 error
+cut 1480 error
+cut 1517 error
+cut 1554 error
+cut 1591 error
+cut 1628 error
+cut 1665 error
+cut 1702 error
+cut 1739 error
+cut 1776 error
+cut 1813 error
+cut 1850 error
+cut 1887 error
+cut 1924 error
+cut 1961 error
+cut 1998 error
+cut 2035 error
+cut 2072 error
+cut 2109 error
+cut 2146 error
+cut 2183 error
+cut 2220 error
+cut 2257 error
+set 1906:19 ok 92391d29
+set 252:128,198:128 error
+set 399:193 error
+set 1680:1,193:127 ok f717feec
+set 68:1,78:1 ok 69d98c64
+set 547:128,60:127,25:255 error
+set 778:127 error
+set 138:255,159:169,276:1 ok 4b319080
+set 380:1,192:235 ok 8a95df55
+set 1537:127,2142:127 error
+set 315:118 error
+set 2043:255,61:178 error
+set 25:255,360:0,340:47 error
+set 1225:0 ok 3fa80a2e
+set 2030:128,1886:127 error
+set 747:127,1554:1 error
+set 365:200 error
+set 1565:99 error
+set 1873:0 ok afc6133f
+set 404:128,335:127,191:127 error
+set 93:1,1339:146,1506:163 error
+set 1639:128 error
+set 1748:1,944:127,204:1 error
+set 28:128,2081:0,154:1 error
+set 1121:0,1149:255,76:255 error
+set 552:1 ok faa05ccb
+set 199:127,186:255,20:0 ok 69d98c64
+set 466:255,501:0,377:255 error
+set 2173:0,390:1,162:1 error
+set 1634:255,941:255 error
+set 176:1,290:128 error
+set 1593:128,2072:255 error
+set 216:127 ok 9a3c5293
+set 11:1 error
+set 98:255,1775:128,104:127 error
+set 242:15,348:148,272:255 error
+set 1876:255 error
+set 272:127,1887:255,113:128 error
+set 80:0 ok 9bbafb3d
+set 2036:255,139:128 error
+set 285:127 error
+set 185:1,149:255 ok 21c357e2
+set 333:1 ok 44be97aa
+set 8:127,6:127,1879:1 error
+set 79:127,136:143,392:1 ok a039c64f
+set 340:0 ok 1193122d
+set 108:0,372:0,37:1 error
+set 1715:7 ok 6cd0bc60
+set 2045:128,53:1 error
+set 263:128 error
+set 2033:128,1994:1 error
+set 1862:127 error
+set 129:0,1325:47 error
+set 1915:128 error
+set 148:255,331:127,1820:128 error
+set 769:128,455:1,391:128 error
+set 1948:235 error
+set 358:255 error
+set 136:127,1010:38,72:1 error
+set 382:1 ok ec67be8d
+set 33:0,218:1,1041:128 error
+set 1764:255 error
+set 286:1,346:89 error
+set 1721:127 error
+set 78:0,1924:0 ok ba2631f0
+set 143:255,926:1 ok 2eff5f49
+set 383:255,1742:255 error
+set 2156:0,194:128,1468:0 error
+set 93:137,1489:84,1951:128 error
+set 466:101 error
+set 1633:70,48:79 error
+set 1907:0,87:255 ok 1bfe12e5
+set 220:255,1280:128,353:127 error
+set 1817:255,2104:1 error
+set 797:182,357:127,1951:128 error
+set 359:1,292:255 error
+set 483:127 error
+set 1940:127,273:0,315:128 error
+set 243:208 error
+set 330:127,1299:127 error
+set 936:128 error
+set 1429:245,124:255,109:0 error
+set 1885:1 ok 69d98c64
+set 317:255,356:0 error
+set 888:1,310:127 error
+set 2043:255,789:128,1879:1 error
+set 158:0 ok 69d98c64
+set 120:1,171:0,822:0 ok f06cf00f
+set 227:255 ok 825e34af
+set 2054:0,2196:1 error
+set 1299:127,287:1,984:0 error
+set 199:127 ok 69d98c64
+set 390:255,186:0,1658:0 error
+set 368:1,389:121,1155:0 error
+set 311:128 error
+set 197:255 ok bf57a7d3
+set 211:127 ok 0fdc58ac
+set 616:45 error
+set 1826:1,243:1,797:128 error
+set 1957:0,166:127,2019:1 error
+set 79:128,44:1,38:0 error
+set 1081:127,440:0 error
+set 785:128,111:128 error
+set 330:127,326:216,119:1 error
+set 351:128,384:127 error
+set 172:255 ok 69d98c64
+set 310:128 error
+set 96:1,328:128,299:136 error
+set 17:1,1811:229,93:189 error
+set 666:226 error
+set 166:255,278:255,290:236 error
+set 2188:1 ok 69d98c64
+set 1732:1,88:128,1159:128 error
+set 397:1,114:255 ok 582cba78
+set 1083:0,213:255,382:0 ok 42aae8f4
+set 285:1 ok 26f71599
+set 986:255,1542:128,1762:255 error
+set 1559:1 ok 69d98c64
+set 17:255,2227:112,550:255 error
+set 112:127,218:127 ok 69d98c64
+set 84:128,15:1,243:1 error
+set 227:255,700:127 error
+set 1552:255 error
+set 202:1,72:255,186:0 error
+set 723:127 error
+set 65:195,499:127,1927:128 error
+set 1287:255 error
+set 301:127,156:144 error
+set 277:127 error
+set 239:127 error
+set 104:0 ok cbfb452b
+set 2050:255,290:0,305:127 error
+set 340:1,170:143,1075:128 error
+set 152:69,373:255,348:0 error
+set 1312:157,163:127,307:238 error
+set 387:51,221:128,188:0 error
+set 902:128 error
+set 596:1,233:127 ok c00e3012
+set 258:128,81:128,155:17 error
+set 238:1,171:128 error
+set 125:127,1856:128,841:68 error
+set 384:255 error
+set 579:0,282:197 error
+set 920:128 error
+set 42:255 error
+set 272:128,2087:255 error
+set 307:127,386:0 error
+set 238:0 error
+set 11:128,1394:128 error
+set 1617:1 ok 857dbf38
+set 37:128 error
+set 264:128 error
+set 1923:255,927:237,105:1 error
+set 1932:129 error
+set 699:155,369:0,2136:0 error
+set 384:128,364:37 error
+set 1886:0 ok 442da92c
+set 175:0 ok d9aa1197
+set 798:255,1802:128 error
+set 813:1 ok 69d98c64
+set 137:255 ok 1a2098c0
+set 464:128,359:144 error
+set 194:127 ok 69d98c64
+set 333:128 error
+set 986:0,1785:240 error
+set 105:128,1675:128 error
+set 1602:0,1559:68,1954:127 error
+set 182:8,106:127 ok dc088fd7
+set 356:127 error
+set 2238:118,90:0 error
+set 394:0 ok 4da9b3f9
+set 243:0,788:255,1902:0 error
+set 567:128,889:0,101:127 error
+set 1056:127,193:128,1687:127 error
+set 334:0,1236:127 error
+set 1115:46 error
+set 249:0,425:127 error
+set 291:127,227:31,383:105 error
+set 84:1,1032:1,994:0 ok 89c6015e
+set 1306:255 error
+set 353:255,637:1 error
+set 330:1 ok 2a084e89
+set 327:128,945:128 error
+set 146:127,14:128,705:1 error
+set 354:128,2183:0,373:128 error
+set 370:127 error
+set 187:128,1162:216,374:128 error
+set 362:0 ok 451b3338
+set 841:206 error
+set 239:255,295:127,245:185 error
+set 2238:139,87:1 error
+set 219:255,504:128 error
+set 92:255,196:1 ok 8a92b04f
+set 399:113 error
+set 195:127,274:127,1423:127 error
+set 315:149,675:255 error
+set 205:255,2056:1 error
+set 1756:0 ok fb2bbfa0
+set 166:255,877:127,2143:128 error
+set 231:1,141:255 ok 2d8e46d1
+set 2060:1,1105:128,132:249 error
+set 204:243 error
+set 8:0,779:255,895:255 error
+set 8:251 error
+set 15:128,12:1 error
+set 282:127,1150:128 error
+set 1559:255 error
+set 368:0,479:1,376:127 error
+set 131:128,46:255,1085:255 error
+set 1496:1,1846:255 error
+set 158:128,943:223,83:1 error
+set 225:167 ok 745fbf4a
+set 156:0,1527:36,1407:175 error
+set 391:128 error
+set 1339:1,375:130,451:127 error
+set 399:255 error
+set 2225:128 ok 437bec29
+set 253:127,800:127 error
+set 285:1,1428:1,351:0 ok ea7c3f93
+set 1396:128 error
+set 2127:1,162:127,614:214 error
+set 395:255 error
+set 3:0,1484:128,311:127 error
+set 384:131,2123:128 error
+set 1838:31,338:206 error
+set 115:128,282:128,297:127 error
+set 294:0,1110:151,25:1 error
+set 1481:0,82:127 ok 5bc16ea5
+set 1264:255 error
+set 946:127,296:255 error
+set 317:128,674:255 error
+set 1837:127,295:0,944:128 error
+set 1278:127 error
+set 1284:128,1827:81,2074:255 error
+set 99:128 ok bcde89cf
+set 279:128,1957:0 error
+set 101:0,1147:1,177:127 ok b0634db8
+set 100:128,40:0 ok 69d98c64
+set 2108:128 error
+set 380:128,32:1,1268:128 error
+set 106:0,367:92 error
+set 1879:1 ok 57b59092
+set 326:1,422:0,1148:128 error
+set 243:255,654:127,249:128 error
+set 185:0 ok 4a317e2e
+set 275:128,1687:0,308:1 error
+set 895:1,301:128 error
+set 1770:0 ok 304d8e3a
+set 113:0 ok 35cb4e99
+set 2199:127,14:255 error
+set 329:255,69:166,328:0 error
+set 281:162,192:1 error
+set 524:255,278:127 error
+set 1567:78,1843:1,1621:127 error
+set 132:1 ok 69d98c64
+set 65:128,126:255,226:0 ok cc2b509b
+set 1750:255 error
+set 378:127,760:128 error
+set 1923:128 error
+set 381:1 ok 82ddab69
+set 83:0,764:50,4:255 error
+set 225:0,33:1 error
+set 1552:128 error
+set 397:255,829:0 error
+set 75:0 ok c1d1296c
+set 14:127,304:128,118:127 error
+set 849:0,187:0 ok fe00d5a1
+set 145:1,47:8,295:0 ok 89373216
+set 1082:0,1997:0 ok b2bd3abe
+set 333:0 ok 703ee0fb
+set 18:128,26:255 error
+set 407:1 ok 6e446891
+set 1382:127,282:255,28:255 error
+set 13:128 error
+set 179:255,1872:255,1802:0 error
+set 385:128,2252:0 error
+set 90:0 ok d38a2afb
+set 341:0 error
+set 363:1,817:1,242:111 error
+set 141:123 ok bb4c21af
+set 2054:128,950:128,12:127 error
+set 12:1,883:0,205:1 error
+set 386:0,69:1,294:1 error
+set 293:26,378:128,415:255 error
+set 395:1,900:1,2224:0 error
+set 16:172,347:255 error
+set 646:0,186:1 error
+set 944:0,157:127,1:22 error
+set 93:1 ok 41a0790b
+set 1534:252 error
+set 365:1 ok 0fe13047
+set 2156:128 error
+set 136:128,1242:204,82:128 error
+set 1936:127,91:50,1695:0 error
+set 387:127,5:255,1333:128 error
+set 20:210,773:128,363:127 error
+set 186:247,221:0,1849:0 ok 591032e2
+set 187:0 ok 8a2ae9e8
+set 278:0 error
+set 659:128,396:128 error
+set 2065:127,1935:127,348:1 error
+set 115:147,1270:1 ok 3d34fba6
+set 1636:0 ok 68a37ab1
+set 92:255,180:128 ok 69d98c64
+set 330:150 error
+set 318:128,399:127 error
+set 114:128 ok 69d98c64
+set 809:255,323:1,264:1 error
+set 202:0,1151:178,134:128 error
+set 390:1 ok fce19258
+set 323:255 error
+set 233:255 ok 729170d7
+set 1282:128 error
+set 1595:1,372:0 ok be96e6c2
+set 284:128,594:186 error
+set 2144:1,133:1,243:255 error
+set 77:1 ok 2c976f4f
+set 147:22 ok 327b8536
+set 390:128 error
+set 305:127 error
+set 1787:127,356:78,2149:1 error
+set 1463:1,357:255,371:127 error
+set 380:127 error
+set 263:93,371:128,1220:128 error
+set 985:127 error
+set 116:1,212:127,81:1 ok 4273ed36
+set 306:255,701:0 error
+set 146:128,1178:200,10:128 error
+set 2266:134,1623:127 error
+set 260:0,340:1,1834:255 error
+set 197:196 ok a1e10a5f
+set 124:127,120:255,480:128 error
+set 585:127,396:1,761:0 error
+set 1378:202 error
+set 2218:128,363:198 error
+set 1383:0 ok 09c0cf72
+set 804:4,1475:0,160:0 ok 52f1e80a
+set 634:127,355:255 error
+set 758:128,2169:0 error
+set 189:128 ok 29ab1b34
+set 133:255,1614:0 ok a4a666ea
+set 28:0,1217:0 ok da07be7f
+set 414:1 ok dab91086
+set 14:255 error
+set 346:127 error
+set 264:127 error
+set 1563:128,1556:255,272:255 error
+set 362:1 ok 69d98c64
+set 153:86,686:255,186:83 error
+set 73:0,196:128 ok 48cf13f2
+set 1300:0 ok e30347da
+set 697:0 ok 69d98c64
+set 59:255,952:1 ok 1d0ae607
+set 2111:1,635:128 error
+set 178:34 ok 69d98c64
+set 293:127,439:127,266:1 error
+set 250:127,124:0 error
+set 708:127,765:127,140:245 error
+set 1362:128 error
+set 830:127,207:1 error
+set 383:0 ok 784d22e7
+set 1685:1,186:127,95:128 ok a7c95407
+set 361:1 ok d5b8c929
+set 1962:128 error
+set 1753:1,1968:0 ok c1b7d3e3
+set 355:1,121:128 ok c6c9f28b
+set 315:255,1435:255,735:0 error
+set 87:127,1218:0 ok 76906540
+set 1948:167,642:128,215:0 error
+set 1477:255,241:0 error
+set 2114:127 error
+set 1971:128,220:1 error
+set 147:1,360:216,11:255 error
+set 1976:128 error
+set 154:255,318:1 ok c7d41dd2
+set 1263:255,740:177,1413:139 error
+set 285:128,1268:241,213:32 error
+set 376:128,2251:255 error
+set 206:191,1:1,102:127 error
+set 371:0 ok 64120dfd
+set 18:1,1602:255,85:128 error
+set 367:127,2219:127,265:128 error
+set 177:127,92:1 ok 89736f48
+set 118:127 ok 69d98c64
+set 190:184,321:255,322:128 error
+set 360:127 error
+set 1769:255,834:128,586:255 error
+set 414:117 error
+set 1663:174,1970:1,265:1 error
+set 1318:0 ok 69d98c64
+set 345:0,1603:1 ok 6a35adbc
+set 908:1 ok 6c025535
+set 2098:128,213:234,1485:255 error
+set 91:76 ok ad789654
+set 354:172,2190:1,327:0 error
+set 688:128,1503:0 error
+set 662:127,304:0,384:255 error
+set 811:128,73:127 error
+set 1869:1 ok 1197c786
+set 547:1,2142:255 error
+set 118:255,170:1 ok 05e0b843
+set 139:114,1751:254 error
+set 491:0,382:127,291:204 error
+set 2003:1,127:246 ok 0366ea05
+set 37:128 error
+set 671:0,53:127 error
+set 166:47,485:0,492:127 error
+set 1337:0,1474:0 ok f240d567
+set 1302:128,216:127 error
+set 357:255,276:0,1483:128 error
+set 270:0,81:16 ok de596910
+set 534:255,1369:128 error
+set 102:68,1961:128 error
+set 1254:128 error
+set 2233:69,44:1,253:127 error
+set 36:207 error
+set 2006:255,37:127 error
+set 1329:0 ok 39e35bcc
+set 701:127,383:255,2096:1 error
+set 132:128,394:0,1480:128 error
+set 77:127,361:109 error
+set 1042:1 ok 014f8e78
+set 2140:231 error
+set 1236:0,167:127,328:127 error
+set 336:0,44:128 error
+set 376:128,86:240 error
+set 184:127,2017:144,564:255 error
+set 1667:128,304:0,64:1 error
+set 1367:0 ok 009dd2b8
+set 284:1,182:1 ok dc088fd7
+set 1825:162,245:127,342:255 error
+set 1286:0,1981:1 error
+set 366:0 ok 25f19a95
+set 262:255,1848:255,1284:255 error
+set 1479:128,471:1,1839:255 error
+set 50:128,1636:255 error
+set 183:255,215:128,79:1 ok bac23489
+set 209:255,98:32,116:1 error
+set 201:127 error
+set 266:127,275:128 error
+set 577:127,250:0 error
+set 1086:128 error
+set 1566:255,1586:1,1719:128 error
+set 39:255 error
+set 1034:128 error
+set 931:0,1595:255,866:127 error
+set 87:128,374:1 ok 7a9c7ebf
+set 399:0,2036:255,1600:0 error
+set 373:127,245:147,123:0 error
+set 395:0,1238:255 error
+set 246:127,1079:127,77:0 error
+set 630:143,16:128,372:1 error
+set 144:255,170:0 ok f0d14eac
+set 254:0,828:0,144:255 ok d5c7cf80
+set 147:127 ok d407caa7
+set 239:1,24:0 error
+set 280:128,1154:1 error
+set 618:127 error
+set 205:255,1518:0 error
+set 231:255,84:127 ok 2ae29c41
+set 2195:1,92:128,249:255 ok f623909e
+set 1212:123,314:255,1498:1 error
+set 726:128,705:0 error
+set 306:128,1711:128,230:255 error
+set 4:1,511:0,1110:128 error
+set 251:0 error
+set 326:0,1408:127,382:1 error
+set 2150:127,384:255 error
+set 386:0,309:214 error
+set 195:144,47:1,260:128 error
+set 307:127 error
+set 39:127 error
+set 2156:0,398:1 error
+set 2218:255,1616:255 error
+set 1585:1,170:0,337:255 error
+set 41:128,22:127 error
+set 2017:1,1634:0,2063:255 error
+set 62:0,88:0 ok 0ffd8565
+set 62:128,315:127,259:255 error
+set 137:118 ok 84a5a549
+set 274:128 error
+set 72:189 ok 69d98c64
+set 1795:137,308:0,1346:255 error
+set 1559:127,84:166 error
+set 681:255,2210:127 error
+set 1187:255,136:5,370:128 error
+set 340:0 ok 1193122d
+set 169:1,37:14 error
+set 600:20,507:0,911:128 error
+set 1197:127 error
+set 1001:1 error
+set 1976:127,1533:128 error
+set 441:255,1436:1 error
+set 63:0,1735:1 ok bca64cf5
+set 194:25,347:35 error
+set 987:1,1813:57,342:220 error
+set 2020:1,1415:127 error
+set 342:128,825:128,1394:1 error
+set 291:255 error
+set 1517:0 ok 261e85e3
+set 279:0,1155:117 error
+set 58:171,105:128,206:50 error
+set 1886:127,2057:255,1892:127 error
+set 60:128,187:255,890:1 ok 4d54a771
+set 226:1,307:1 ok c275fb09
+set 156:255,671:0,2229:128 ok 0bdcbb09
+set 2017:1,194:127,92:1 error
+set 115:0 ok 66cd2599
+set 1270:0,125:1 ok e041e5b6
+set 1827:213,1804:255 error
+set 2143:0 error
+set 885:255,805:128 error
+set 143:58,335:1,273:194 error
+set 294:36,1098:128,172:128 error
+set 202:255,1033:230,1608:1 error
+set 1105:0,858:1 ok c474db70
+set 169:0,133:255,1371:130 error
+set 330:1 ok 2a084e89
+set 20:127,265:255,2203:1 error
+set 1348:0 ok d3b13a9c
+set 1997:1,76:255,164:128 ok 04a66273
+set 340:198,98:1,1338:127 error
+set 105:1,179:1,1064:127 error
+set 54:255,137:78 error
+set 1509:128,126:0 error
+set 297:208 error
+set 1929:255,306:1 error
+set 324:0,1929:1 ok b968bed7
+set 1957:242,286:127,1993:188 error
+set 132:255,218:127 ok 4a1527f3
+set 159:128 ok e8e7924a
+set 1421:128,1399:128 error
+set 168:0,535:1 ok af8207fe
+set 2156:127,593:1,1621:1 error
+set 134:128,1256:255,377:221 error
+set 161:130,380:0,933:255 error
+set 119:255 ok 1e63394c
+set 228:50 ok 69d98c64
+set 1127:0 ok 27548104
+set 1789:128,1835:1,338:79 error
+set 1854:128,33:255,1:0 error
+set 399:127 error
+set 677:0,1846:1 ok 994445e1
+set 494:255,579:59 error
+set 916:1,1568:232 error
+set 92:128,98:209 ok 69d98c64
+set 392:255,321:1,135:1 error
+set 212:128 ok 6bfe271d
+set 151:0,352:0 ok 37998a02
+set 374:128,65:0,28:155 error
+set 361:127,65:127 error
+set 254:0,325:127 error
+set 293:255,1368:0 error
+set 353:0,77:1,34:255 error
+set 215:236 ok e36b86b1
+set 1076:127,346:171 error
+set 2037:127 error
+set 1285:1,192:127 ok 986d77f0
+set 1:255 error
+set 170:0,26:0 ok 05e0b843
+set 339:1,168:128 ok 78da595d
+set 2186:128,362:127,529:14 error
+set 168:200,387:0,25:255 error
+set 177:1,392:128,339:0 error
+set 225:127,128:127 ok e167247d
+set 647:1,108:0 ok c70f4652
+set 614:124,1572:128,19:127 error
+set 346:255,1837:255 error
+set 1961:0,5:128 error
+set 2229:128 ok 69d98c64
+set 40:255,954:128,1878:0 error
+set 171:255 ok 2056ab4b
+set 266:210,235:0 error
+set 1392:255,1926:0,221:127 error
+set 309:101,1215:127,1414:127 error
+set 2038:1 error
+set 219:128 error
+set 211:128,78:128 ok b8750c19
+set 325:213,320:1,191:1 error
+set 344:0,32:127 error
+set 12:127,9:255 error
+set 738:255,161:127,716:255 error
+set 596:127,154:0 error
+set 177:1 ok 8cb6a10c
+set 109:255,997:127,1037:127 error
+set 13:0,1191:128,274:0 error
+set 238:1 error
+set 100:127 ok 69d98c64
+set 44:0 error
+set 189:0,21:0,191:1 error
+set 306:127,38:1 error
+set 90:255,434:255,167:0 error
+set 2249:216,2027:128 error
+set 372:127,139:194,1314:128 error
+set 34:128 error
+set 141:128 ok 206dff20
+set 332:246 error
+set 305:128,2120:242 error
+set 225:127,100:255 ok b6119928
+set 253:1,1338:1,39:127 error

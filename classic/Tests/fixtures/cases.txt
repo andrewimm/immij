@@ -1,0 +1,50 @@
+head-not-first damaged
+two-heads damaged
+two-palettes damaged
+no-layers-chunk damaged
+two-cels-one-place damaged
+blank-cel ok 8f925351
+cel-past-the-layers damaged
+cel-past-the-frames damaged
+cel-row-too-long damaged
+cel-cut-short damaged
+missing-color damaged
+cel-on-a-tile-layer damaged
+map-on-a-pixel-layer damaged
+map-without-tiles damaged
+map-wrong-size damaged
+map-reserved-bit damaged
+map-flipped-empty-cell damaged
+map-missing-tile damaged
+map-flipped-tile ok 7c946dd6
+tile-layer-without-tiles damaged
+tiles-without-tileset damaged
+tileset-without-tiles ok a836d927
+tile-missing-color damaged
+tile-count-zero damaged
+tile-size-3 damaged
+tile-size-129 damaged
+tile-size-half damaged
+width-0 damaged
+height-4097 damaged
+no-frames damaged
+version-0 damaged
+version-2 newer
+no-colors damaged
+colors-257 damaged
+frame-0-ticks damaged
+frame-601-ticks damaged
+frame-600-ticks ok e0a6f0d7
+timing-wrong-length ok a836d927
+timing-out-of-range ok a836d927
+two-timings damaged
+names-with-extra-bytes ok 1db3a018
+names-one-short ok 1db3a018
+two-name-chunks damaged
+two-tracings damaged
+bad-tracing ok 47b620cd
+bytes-after-the-form ok a836d927
+form-too-long damaged
+chunk-too-long damaged
+not-imj not-imj
+last-chunk-unpadded ok a836d927

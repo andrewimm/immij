@@ -1174,3 +1174,213 @@ func expectedRGBA(_ b: IndexedBitmap, _ p: Palette) -> [UInt8] {
         #expect(try IMJ.decode(Data(encoded)).cels.values.first?.pixels == [0, 1])
     }
 }
+
+/// Reference files for the classic C++ reader and writer, in classic/Tests/fixtures.
+/// Run with IMMIJ_WRITE_FIXTURES=1 to write them; otherwise this checks they're still what the
+/// Swift encoder writes, so a format change can't silently leave the C++ tests behind.
+@Suite struct IMJFixtures {
+    static let folder = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../classic/Tests/fixtures")
+
+    static func fnv(_ bytes: some Sequence<UInt8>) -> String {
+        var h: UInt32 = 2166136261
+        for b in bytes { h = (h ^ UInt32(b)) &* 16777619 }
+        return String(format: "%08x", h)
+    }
+
+    /// What a document holds, in a form both languages can print identically.
+    static func describe(_ s: Sprite) -> String {
+        func hex(_ b: [UInt8]) -> String { b.isEmpty ? "-" : b.map { String(format: "%02x", $0) }.joined() }
+        var out = ["size \(s.size.width) \(s.size.height)", "transparent \(s.isIndexZeroTransparent ? 1 : 0)",
+                   "palette \(hex(IMJ.macRoman(s.palette.name))) \(s.palette.count)"]
+        out += s.palette.colors.map { "color \($0.r) \($0.g) \($0.b)" }
+        if let t = s.tileset { out.append("tiles \(t.tileSize.width) \(t.tileSize.height) \(t.count) \(fnv(t.tiles.flatMap(\.pixels)))") }
+        out += s.layers.map { l in "layer \((l.isVisible ? 1 : 0) | (l.isLocked ? 2 : 0) | (l.isTiles ? 4 : 0)) \(hex(IMJ.macRoman(l.name)))" }
+        out += s.frames.map { "frame \($0.durationMS)" }
+        for (li, l) in s.layers.enumerated() {
+            for (fi, f) in s.frames.enumerated() {
+                let k = CelKey(layer: l.id, frame: f.id)
+                if let c = s.cels[k] { out.append("cel \(li) \(fi) \(fnv(c.pixels))") }
+                if let m = s.maps[k] {
+                    let cells = (0..<m.size.height).flatMap { y in (0..<m.size.width).flatMap { x -> [UInt8] in
+                        let c = m[x, y]
+                        return UInt16(c.tile | (c.flipY ? 1 << 14 : 0) | (c.flipX ? 1 << 15 : 0)).bigEndianBytes
+                    } }
+                    out.append("map \(li) \(fi) \(fnv(cells))")
+                }
+            }
+        }
+        out += s.frames.indices.map { "flat \($0) \(fnv(s.flattened(frame: $0).pixels))" }
+        out.append("tracing \(s.tracing == nil ? 0 : 1)")
+        return out.joined(separator: "\n") + "\n"
+    }
+
+    /// Name, file, and whether re-saving it must give back exactly the same bytes.
+    static func files() -> [(String, Data, Bool)] {
+        let t = IMJTests(), s = t.samples()
+        var out = zip(["one-pixel", "sample", "timing", "unicode", "tiles", "wide", "picture"], s).map { ($0, IMJ.encode($1), true) }
+        // An older editor renamed a layer and retimed a frame without updating UNAM and MSEC.
+        var timed = s[3]
+        timed.setDuration(125, frame: 0)
+        timed.setDuration(255, frame: 1)
+        var stale = t.chunks(IMJ.encode(timed))
+        var older = timed
+        older.updateLayer(older.layers[0].id) { $0.name = "Old name" }
+        older.setDuration(200, frame: 0)
+        let o = t.chunks(IMJ.encode(older))
+        for id in ["LAYR", "FRAM"] { stale[stale.firstIndex { $0.id == id }!] = o.first { $0.id == id }! }
+        // Saving writes the corrected timing back, so the bytes change.
+        out.append(("stale", t.form(stale), false))
+        // A chunk from the future, odd-sized so it's padded: must survive a save.
+        out.append(("unknown-chunk", t.form(t.chunks(IMJ.encode(s[4])) + [("ZZZZ", [1, 2, 3])]), true))
+        // 16-bit colors another tool wrote: they round, so saving changes the bytes.
+        var colors = t.chunks(IMJ.encode(Sprite(size: PixelSize(1, 1), palette: Palette(name: "", colors: [RGB(0, 0, 0), RGB(0, 0, 0)]))))
+        colors[colors.firstIndex { $0.id == "CLUT" }!].body = [0, 0, 2, 0, 0, 0, 0, 0, 0, 0x00, 0xFF, 0x80, 0x80, 0xFF, 0x00]
+        out.append(("colors", t.form(colors), false))
+        return out
+    }
+
+    /// One file per rule in the spec, each broken (or bent) in one way.
+    static func cases() -> [(String, Data)] {
+        let t = IMJTests(), s = t.samples()
+        typealias Chunks = [IMJTests.Chunk]
+        let sample = t.chunks(IMJ.encode(s[1])), tiles = t.chunks(IMJ.encode(s[4])), unicode = t.chunks(IMJ.encode(s[3]))
+        func edit(_ cs: Chunks, _ id: String, _ change: (inout [UInt8]) -> Void) -> Chunks {
+            var cs = cs
+            let i = cs.firstIndex { $0.id == id }!
+            change(&cs[i].body)
+            return cs
+        }
+        func u16(_ v: Int) -> [UInt8] { UInt16(v).bigEndianBytes }
+        func head(_ cs: Chunks, at: Int, _ v: Int) -> Chunks { edit(cs, "HEAD") { $0.replaceSubrange((2 * at)..<(2 * at + 2), with: u16(v)) } }
+        /// A tile map with one cell changed, repacked.
+        func cell(_ v: Int) -> Chunks {
+            edit(tiles, "TMAP") { body in
+                var r = IMJ.Reader(body, from: 8)
+                let cols = body[4] << 8 | body[5], rows = body[6] << 8 | body[7]
+                var cells = (0..<Int(rows)).flatMap { _ in try! IMJ.unpackBits(&r, count: Int(cols) * 2) }
+                cells.replaceSubrange(0..<2, with: u16(v))
+                body = Array(body[0..<8]) + (0..<Int(rows)).flatMap { y in IMJ.packBits(cells[(y * Int(cols) * 2)..<((y + 1) * Int(cols) * 2)]) }
+            }
+        }
+        let size = s[1].size, firstCel = sample.first { $0.id == "CEL " }!
+        let blankRows = (0..<size.height).flatMap { _ in IMJ.packBits([UInt8](repeating: 0, count: size.width)[...]) }
+        let tileLayer = s[4].layers.firstIndex { $0.isTiles }!, pixelLayer = s[4].layers.firstIndex { !$0.isTiles }!
+        var list: [(String, Chunks)] = [
+            ("head-not-first", [sample[1], sample[0]] + sample.dropFirst(2)),
+            ("two-heads", sample + [sample[0]]),
+            ("two-palettes", sample + [sample[1]]),
+            ("no-layers-chunk", sample.filter { $0.id != "LAYR" }),
+            ("two-cels-one-place", sample + [firstCel]),
+            ("blank-cel", edit(sample, "CEL ") { $0 = Array($0[0..<4]) + blankRows }),
+            ("cel-past-the-layers", sample + [("CEL ", u16(s[1].layers.count) + u16(0) + blankRows)]),
+            ("cel-past-the-frames", sample + [("CEL ", u16(0) + u16(s[1].frames.count) + blankRows)]),
+            ("cel-row-too-long", edit(sample, "CEL ") { $0 = Array($0[0..<4]) + [0x81, 0] + Array($0[4...]) }),
+            ("cel-cut-short", edit(sample, "CEL ") { $0.removeLast(3) }),
+            ("missing-color", edit(sample, "CEL ") { $0 = Array($0[0..<4]) + IMJ.packBits([UInt8](repeating: UInt8(s[1].palette.count), count: size.width)[...]) + Array(blankRows.dropFirst(IMJ.packBits([UInt8](repeating: 0, count: size.width)[...]).count)) }),
+            ("cel-on-a-tile-layer", tiles + [("CEL ", u16(tileLayer) + u16(0) + (0..<s[4].size.height).flatMap { _ in IMJ.packBits([UInt8](repeating: 1, count: s[4].size.width)[...]) })]),
+            ("map-on-a-pixel-layer", edit(tiles, "TMAP") { $0.replaceSubrange(0..<2, with: u16(pixelLayer)) }),
+            ("map-without-tiles", sample + [tiles.first { $0.id == "TMAP" }!]),
+            ("map-wrong-size", edit(tiles, "TMAP") { $0.replaceSubrange(4..<6, with: u16(Int($0[4]) << 8 + Int($0[5]) + 1)) }),
+            ("map-reserved-bit", cell(0x1001)),
+            ("map-flipped-empty-cell", cell(0x8000)),
+            ("map-missing-tile", cell(s[4].tileset!.count)),
+            ("map-flipped-tile", cell(0xC001)),
+            ("tile-layer-without-tiles", edit(sample, "LAYR") { $0[1] |= 4 }),
+            ("tiles-without-tileset", tiles.filter { $0.id != "TSET" }),
+            ("tileset-without-tiles", sample + [tiles.first { $0.id == "TSET" }!, tiles.first { $0.id == "TSET" }!]),
+            ("tile-missing-color", edit(tiles, "TSET") { $0 = Array($0[0..<2]) + IMJ.packBits([UInt8](repeating: 255, count: s[4].tileset!.tileSize.width)[...]) + Array($0[(2 + IMJ.packBits(s[4].tileset!.tiles[1].pixels[0..<s[4].tileset!.tileSize.width]).count)...]) }),
+            ("tile-count-zero", edit(tiles, "TSET") { $0.replaceSubrange(0..<2, with: u16(0)) }),
+            ("tile-size-3", head(tiles, at: 6, 3)),
+            ("tile-size-129", head(tiles, at: 7, 129)),
+            ("tile-size-half", head(head(tiles, at: 6, 0), at: 7, 8)),
+            ("width-0", head(sample, at: 1, 0)),
+            ("height-4097", head(sample, at: 2, 4097)),
+            ("no-frames", head(sample, at: 4, 0)),
+            ("version-0", head(sample, at: 0, 0)),
+            ("version-2", head(sample, at: 0, 2)),
+            ("no-colors", edit(sample, "CLUT") { $0.replaceSubrange((Int($0[0]) + 1)..<(Int($0[0]) + 3), with: u16(0)) }),
+            ("colors-257", edit(sample, "CLUT") { $0.replaceSubrange((Int($0[0]) + 1)..<(Int($0[0]) + 3), with: u16(257)) }),
+            ("frame-0-ticks", edit(sample, "FRAM") { $0.replaceSubrange(0..<2, with: u16(0)) }),
+            ("frame-601-ticks", edit(sample, "FRAM") { $0.replaceSubrange(0..<2, with: u16(601)) }),
+            ("frame-600-ticks", edit(sample, "FRAM") { $0.replaceSubrange(0..<2, with: u16(600)) }),
+            ("timing-wrong-length", sample + [("MSEC", u16(125))]),
+            ("timing-out-of-range", sample + [("MSEC", s[1].frames.flatMap { _ in u16(5) })]),
+            ("two-timings", sample + [("MSEC", s[1].frames.flatMap { _ in u16(100) }), ("MSEC", s[1].frames.flatMap { _ in u16(100) })]),
+            ("names-with-extra-bytes", edit(unicode, "UNAM") { $0 += [0, 0] }),
+            ("names-one-short", edit(unicode, "UNAM") { b in
+                var r = IMJ.Reader(b)
+                for _ in 0..<s[3].layers.count { _ = try! r.utf8() }
+                b = Array(b[0..<r.at])
+            }),
+            ("two-name-chunks", unicode + [unicode.first { $0.id == "UNAM" }!]),
+            ("two-tracings", unicode + [unicode.first { $0.id == "TRAC" }!]),
+            ("bad-tracing", edit(unicode, "TRAC") { $0 = Array($0.prefix(40)) }),
+        ]
+        // Damage to the outer structure.
+        let plain = t.form(sample)
+        var cases = list.map { ($0.0, t.form($0.1)) }
+        cases.append(("bytes-after-the-form", plain + [1, 2, 3]))
+        cases.append(("form-too-long", Data(plain.prefix(4)) + Data(UInt32(plain.count - 7).bigEndianBytes) + plain.dropFirst(8)))
+        cases.append(("chunk-too-long", Data(plain.prefix(16)) + Data(UInt32(10_000).bigEndianBytes) + plain.dropFirst(20)))
+        cases.append(("not-imj", Data("FORMxxxxAIFF".utf8) + plain.dropFirst(12)))
+        // The last chunk odd and unpadded: the length says where it ends, so it still reads.
+        let odd = t.form(sample + [("ZZZZ", [7])])
+        cases.append(("last-chunk-unpadded", Data(odd.prefix(4)) + Data(UInt32(odd.count - 9).bigEndianBytes) + odd.dropFirst(8).dropLast()))
+        list.removeAll()
+        return cases
+    }
+
+    static func outcome(_ data: Data) -> String {
+        do { return "ok " + fnv(Array(describe(try IMJ.decode(data)).utf8)) }
+        catch let e as IMJ.Failure {
+            switch e { case .notIMJ: return "not-imj"; case .newer: return "newer"; case .damaged: return "damaged"; case .tooLarge: return "too-large" }
+        } catch { return "error" }
+    }
+
+    /// Damaged copies of the tile sample: what Swift makes of each, for the C++ reader to match.
+    static func damage() -> String {
+        let base = [UInt8](IMJ.encode(IMJTests().samples()[4]))
+        var lines = ["# base tiles.imj; each line: edits, then error or ok and a hash of the description"]
+        func outcome(_ b: [UInt8]) -> String { (try? IMJ.decode(Data(b))).map { "ok " + fnv(Array(describe($0).utf8)) } ?? "error" }
+        for n in stride(from: 0, to: base.count, by: 37) { lines.append("cut \(n) \(outcome(Array(base.prefix(n))))") }
+        var rng: UInt64 = 1997
+        func r(_ n: Int) -> Int { rng = rng &* 6364136223846793005 &+ 1442695040888963407; return Int((rng >> 33) % UInt64(n)) }
+        for _ in 0..<600 {
+            var b = base
+            var edits: [String] = []
+            for _ in 0..<(1 + r(3)) {
+                // Mostly the structure at the front, where damage is most interesting.
+                let at = r(2) == 0 ? r(min(400, b.count)) : r(b.count), v = [0, 0xFF, 0x80, 0x7F, 1, r(256)][r(6)]
+                b[at] = UInt8(v)
+                edits.append("\(at):\(v)")
+            }
+            lines.append("set \(edits.joined(separator: ",")) \(outcome(b))")
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    @Test func fixturesMatchTheSwiftEncoder() throws {
+        let write = ProcessInfo.processInfo.environment["IMMIJ_WRITE_FIXTURES"] != nil
+        if write { try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true) }
+        var manifest = ""
+        var expected: [(String, Data)] = []
+        for (name, data, exact) in Self.files() {
+            manifest += "\(name) \(exact ? "exact" : "canonical")\n"
+            expected.append(("\(name).imj", data))
+            expected.append(("\(name).txt", Data(Self.describe(try IMJ.decode(data)).utf8)))
+        }
+        expected.append(("manifest.txt", Data(manifest.utf8)))
+        var cases = ""
+        for (name, data) in Self.cases() {
+            cases += "\(name) \(Self.outcome(data))\n"
+            expected.append(("case-\(name).imj", data))
+        }
+        expected.append(("cases.txt", Data(cases.utf8)))
+        expected.append(("damage.txt", Data(Self.damage().utf8)))
+        for (file, data) in expected {
+            let url = Self.folder.appending(path: file)
+            if write { try data.write(to: url) }
+            #expect(try Data(contentsOf: url) == data, "\(file) is out of date: run with IMMIJ_WRITE_FIXTURES=1")
+        }
+    }
+}

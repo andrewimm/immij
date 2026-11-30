@@ -1,0 +1,191 @@
+#include "Files.h"
+#include <string.h>
+#include "../Compat/Accessors.h"
+#include "DocWindow.h"
+
+// Multiversal's File Manager takes FSSpecs that aren't const.
+#define SPEC(f) const_cast<FSSpec *>(&(f))
+
+enum { kErrorAlert = 129 };
+
+void SetPString(Str255 out, const char *s) {
+    out[0] = 0;
+    AppendPString(out, s);
+}
+
+void AppendPString(Str255 out, const char *s) {
+    while (*s && out[0] < 255) out[++out[0]] = (unsigned char)*s++;
+}
+
+void AppendPString(Str255 out, ConstStr255Param s) {
+    for (int i = 1; i <= s[0] && out[0] < 255; i++) out[++out[0]] = s[i];
+}
+
+void AppendNumber(Str255 out, long n) {
+    Str255 digits;
+    NumToString(n, digits);
+    AppendPString(out, digits);
+}
+
+static pascal Boolean FilterAlert(DialogPtr, EventRecord *e, DialogItemIndex *item) {
+    // The alert is the front window; any other window being updated is one of the app's.
+    if (e->what == updateEvt && (WindowRef)e->message != FrontWindow()) {
+        DocWindow::Update((WindowRef)e->message);
+        return false;
+    }
+    if (e->what == keyDown) {
+        char c = (char)(e->message & charCodeMask);
+        if (c == 0x0D || c == 0x03 || c == 0x1B || (c == '.' && (e->modifiers & cmdKey))) {
+            *item = 1;
+            return true;
+        }
+    }
+    return false;
+}
+
+ModalFilterUPP AlertFilter() {
+    static ModalFilterUPP filter = NewModalFilterUPP(FilterAlert);
+    return filter;
+}
+
+void ShowError(const char *problem, const char *advice) {
+    Str255 a, b;
+    SetPString(a, problem);
+    SetPString(b, advice);
+    ParamText(a, b, "\p", "\p");
+    InitCursor();
+    StopAlert(kErrorAlert, AlertFilter());
+}
+
+#if TARGET_API_MAC_CARBON
+
+/// NavGetDefaultDialogOptions, which Multiversal lacks: no flags, the default position.
+static void DefaultOptions(NavDialogOptions &options) {
+    memset(&options, 0, sizeof options);
+    options.version = kNavDialogOptionsVersion;
+    options.location.h = options.location.v = -1;
+}
+
+static bool SpecFromReply(NavReplyRecord &reply, FSSpec *out) {
+    AEKeyword keyword;
+    DescType type;
+    Size size;
+    return AEGetNthPtr(&reply.selection, 1, typeFSS, &keyword, &type, out, sizeof *out, &size) == noErr;
+}
+
+bool ChooseFileToOpen(FSSpec *out) {
+    NavDialogOptions options;
+    DefaultOptions(options);
+    NavReplyRecord reply;
+    if (NavGetFile(NULL, &reply, &options, NULL, NULL, NULL, NULL, NULL) != noErr) return false;
+    bool ok = reply.validRecord && SpecFromReply(reply, out);
+    NavDisposeReply(&reply);
+    return ok;
+}
+
+bool ChooseFileToSave(ConstStr255Param name, FSSpec *out) {
+    NavDialogOptions options;
+    DefaultOptions(options);
+    memcpy(options.savedFileName, name, name[0] + 1);
+    NavReplyRecord reply;
+    if (NavPutFile(NULL, &reply, &options, NULL, kDocumentType, kCreator, NULL) != noErr) return false;
+    bool ok = reply.validRecord && SpecFromReply(reply, out);
+    if (ok) NavCompleteSave(&reply, 0)  /* kNavTranslateInPlace */;
+    NavDisposeReply(&reply);
+    return ok;
+}
+
+#else
+
+/// Shows folders, Immij documents, and files named .imj that came from other systems.
+static pascal Boolean HideOtherFiles(CInfoPBPtr pb) {
+    if (pb->hFileInfo.ioFlAttrib & 0x10) return false;  // a folder
+    if (pb->hFileInfo.ioFlFndrInfo.fdType == kDocumentType) return false;
+    const unsigned char *name = pb->hFileInfo.ioNamePtr;
+    if (name && name[0] >= 4) {
+        const unsigned char *end = name + name[0] - 3;
+        if (end[0] == '.' && (end[1] | 0x20) == 'i' && (end[2] | 0x20) == 'm' && (end[3] | 0x20) == 'j') return false;
+    }
+    return true;
+}
+
+bool ChooseFileToOpen(FSSpec *out) {
+    static FileFilterUPP filter = NewFileFilterUPP(HideOtherFiles);
+    StandardFileReply reply;
+    StandardGetFile(filter, -1, NULL, &reply);
+    if (reply.sfGood) *out = reply.sfFile;
+    return reply.sfGood;
+}
+
+bool ChooseFileToSave(ConstStr255Param name, FSSpec *out) {
+    StandardFileReply reply;
+    StandardPutFile("\pSave sprite as:", name, &reply);
+    if (reply.sfGood) *out = reply.sfFile;
+    return reply.sfGood;
+}
+
+#endif
+
+OSErr ReadWholeFile(const FSSpec &file, immij::Bytes &out) {
+    short ref;
+    OSErr err = FSpOpenDF(SPEC(file), fsRdPerm, &ref);
+    if (err) return err;
+    long length = 0;
+    err = GetEOF(ref, &length);
+#if !TARGET_API_MAC_CARBON
+    // Leave room to unpack it: running out of memory on a classic Mac is not a recoverable error.
+    if (!err && length > MaxBlock() / 2) err = memFullErr;
+#endif
+    if (!err) {
+        out.resize(length);
+        err = FSRead(ref, &length, out.data());
+    }
+    FSClose(ref);
+    return err;
+}
+
+static OSErr WriteData(const FSSpec &file, const immij::Bytes &data) {
+    short ref;
+    OSErr err = FSpOpenDF(SPEC(file), fsRdWrPerm, &ref);
+    if (err) return err;
+    long length = (long)data.size();
+    err = SetEOF(ref, 0);
+    if (!err) err = FSWrite(ref, &length, data.data());
+    if (!err) err = SetEOF(ref, length);
+    OSErr closed = FSClose(ref);
+    if (!err) err = closed;
+    if (!err) FlushVol(NULL, file.vRefNum);
+    return err;
+}
+
+static void MarkAsDocument(const FSSpec &file) {
+    FInfo info;
+    if (FSpGetFInfo(SPEC(file), &info)) return;
+    info.fdType = kDocumentType;
+    info.fdCreator = kCreator;
+    FSpSetFInfo(SPEC(file), &info);
+}
+
+OSErr SaveWholeFile(const FSSpec &file, const immij::Bytes &data) {
+    FInfo info;
+    if (FSpGetFInfo(SPEC(file), &info) == fnfErr) {
+        OSErr err = FSpCreate(SPEC(file), kCreator, kDocumentType, smSystemScript);
+        if (!err) err = WriteData(file, data);
+        if (err) FSpDelete(SPEC(file));
+        return err;
+    }
+    FSSpec temp;
+    OSErr err = FSMakeFSSpec(file.vRefNum, file.parID, "\pImmij Save in Progress", &temp);
+    if (err == noErr) FSpDelete(&temp);
+    else if (err != fnfErr) return err;
+    err = FSpCreate(&temp, kCreator, kDocumentType, smSystemScript);
+    if (!err) err = WriteData(temp, data);
+    if (!err) {
+        err = FSpExchangeFiles(&temp, SPEC(file));
+        // Some file servers can't swap files: write in place instead.
+        if (err) err = WriteData(file, data);
+    }
+    FSpDelete(&temp);
+    if (!err) MarkAsDocument(file);
+    return err;
+}

@@ -158,7 +158,9 @@ the tick count in `FRAM`. Otherwise the frame lasts `ticks × 1000 ÷ 60` millis
 | `u16` + bytes | name | UTF-8 |
 | bytes | picture | the original file, to the end of the chunk |
 
-The tracing is never part of the art. A reader that can't decode the picture ignores the chunk.
+The tracing is never part of the art. A reader that can't decode the picture doesn't show it, and
+one whose fields are cut short drops the chunk. An editor without tracings keeps an intact `TRAC`
+chunk when it saves, as it does any chunk it doesn't use.
 
 ## Limits
 

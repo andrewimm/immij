@@ -17,6 +17,22 @@ inline CGrafPtr GetWindowPort(WindowRef w) { return (CGrafPtr)w; }
 inline void SetPortWindowPort(WindowRef w) { SetPort((GrafPtr)w); }
 #endif
 
+// Also a macro on classic in Multiversal.
+#ifndef GetWindowPortBounds
+inline Rect *GetWindowPortBounds(WindowRef w, Rect *out) {
+    *out = ((GrafPtr)w)->portRect;
+    return out;
+}
+#endif
+
+inline void InvalWindowRect(WindowRef w, const Rect *r) {
+    GrafPtr old;
+    GetPort(&old);
+    SetPort((GrafPtr)w);
+    InvalRect(r);
+    SetPort(old);
+}
+
 /// For a color port this is really the PixMap handle, flagged; CopyBits knows the difference.
 inline BitMap *GetPortBitMapForCopyBits(CGrafPtr port) { return &((GrafPtr)port)->portBits; }
 
@@ -25,4 +41,9 @@ inline BitMap *GetQDGlobalsScreenBits(BitMap *out) {
     return out;
 }
 
+#endif
+
+// Missing from Multiversal: a document window with a zoom box (documentProc + 8).
+#ifndef zoomDocProc
+enum { zoomDocProc = 8 };
 #endif
