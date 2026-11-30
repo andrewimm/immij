@@ -51,26 +51,182 @@ PixelRect Editor::Pick(PixelPoint p, bool secondaryPick) {
     return PixelRect();
 }
 
+const PixelRect *Editor::Clip(PixelRect &scratch) const {
+    if (!HasSelection()) return nullptr;
+    scratch = selection.intersection(PixelRect(0, 0, doc.width, doc.height));
+    return &scratch;
+}
+
+void Editor::DropInvisibleSelection() {
+    if (selection.intersection(PixelRect(0, 0, doc.width, doc.height)).isEmpty()) selection = PixelRect();
+}
+
+/// The modern app's Shift: a square, and for lines also horizontal or vertical.
+static PixelPoint Squared(PixelPoint a, PixelPoint b) {
+    int dx = b.x - a.x < 0 ? a.x - b.x : b.x - a.x, dy = b.y - a.y < 0 ? a.y - b.y : b.y - a.y, d = dx > dy ? dx : dy;
+    return {a.x + (b.x < a.x ? -d : d), a.y + (b.y < a.y ? -d : d)};
+}
+
+static PixelPoint Snapped(PixelPoint a, PixelPoint b) {
+    int dx = b.x - a.x < 0 ? a.x - b.x : b.x - a.x, dy = b.y - a.y < 0 ? a.y - b.y : b.y - a.y;
+    if (dx > 2 * dy) return {b.x, a.y};
+    if (dy > 2 * dx) return {a.x, b.y};
+    return Squared(a, b);
+}
+
+/// Redraws the shape from the cel as it was, so dragging rubber-bands it.
+PixelRect Editor::DrawShape(PixelPoint p, bool constrained) {
+    Bitmap cel = Cel(layer, frame);
+    PixelRect bounds = cel.bounds(), scratch;
+    const PixelRect *clip = Clip(scratch);
+    if (!shape.isEmpty()) {
+        for (int y = shape.y; y < shape.maxY(); y++)
+            memcpy(&cel.at(shape.x, y), &base[(size_t)y * doc.width + shape.x], shape.width);
+    }
+    PixelRect now;
+    if (strokeTool == kLine) {
+        PixelPoint end = constrained ? Snapped(start, p) : p;
+        Path line = Line(start, end);
+        Stamp(cel, line.data(), line.size(), brush, index, clip);
+        for (const PixelPoint &q : line) now = now.united(BrushRect(q, brush));
+    } else {
+        PixelRect r = PixelRect::Spanning(start, constrained ? Squared(start, p) : p);
+        if (strokeTool == kRectangle) DrawRectangle(cel, r, filled, index, clip);
+        else DrawEllipse(cel, r, filled, index, clip);
+        now = r;
+    }
+    now = now.intersection(bounds);
+    PixelRect changed = shape.united(now);
+    shape = now;
+    dirty = dirty.united(now);
+    return changed;
+}
+
+PixelRect Editor::DragSelection(PixelPoint p, bool constrained) {
+    PixelRect was = selection;
+    PixelRect r = PixelRect::Spanning(start, constrained ? Squared(start, p) : p).intersection(PixelRect(0, 0, doc.width, doc.height));
+    selection = r.isEmpty() ? PixelRect() : r;
+    return was.united(selection);
+}
+
+/// The selection's pixels, or the whole layer's, as the modern app lifts them: reused from the
+/// last move if nothing has changed since, so pixels moved off the edge come back.
+bool Editor::Lift(Lifted &out) {
+    Bitmap cel = Cel(layer, frame);
+    PixelRect bounds = cel.bounds();
+    if (lifted.valid && lifted.layer == layer && lifted.frame == frame && (!HasSelection() || lifted.rect == selection)) {
+        Bytes composed = lifted.ground;
+        Bitmap b = {doc.width, doc.height, composed.data()};
+        PixelRect r = lifted.rect.intersection(bounds);
+        for (int y = r.y; y < r.maxY(); y++)
+            for (int x = r.x; x < r.maxX(); x++) {
+                uint8_t v = lifted.content[(size_t)(y - lifted.rect.y) * lifted.rect.width + (x - lifted.rect.x)];
+                if (v) b.at(x, y) = v;
+            }
+        if (composed == doc.layers[layer].cels[frame].pixels) {
+            out = lifted;
+            return true;
+        }
+    }
+    PixelRect rect = HasSelection() ? selection.intersection(bounds) : bounds;
+    if (rect.isEmpty()) return false;
+    out = Lifted();
+    out.valid = true, out.layer = layer, out.frame = frame, out.rect = rect;
+    out.ground = doc.layers[layer].cels[frame].pixels;
+    for (int y = rect.y; y < rect.maxY(); y++) {
+        out.content.insert(out.content.end(), &cel.at(rect.x, y), &cel.at(rect.x, y) + rect.width);
+        memset(&out.ground[(size_t)y * doc.width + rect.x], 0, rect.width);
+    }
+    return true;
+}
+
+/// Puts lifted pixels down on the cel: the ground, with the content over it where it has color.
+/// Returns what changed since they were at `was`.
+PixelRect Editor::Place(const Lifted &l, const PixelRect &was) {
+    Bitmap cel = Cel(layer, frame);
+    memcpy(cel.pixels, l.ground.data(), l.ground.size());
+    PixelRect r = l.rect.intersection(cel.bounds());
+    for (int y = r.y; y < r.maxY(); y++)
+        for (int x = r.x; x < r.maxX(); x++) {
+            uint8_t v = l.content[(size_t)(y - l.rect.y) * l.rect.width + (x - l.rect.x)];
+            if (v) cel.at(x, y) = v;
+        }
+    PixelRect changed = was.united(l.rect).intersection(cel.bounds());
+    dirty = dirty.united(changed);
+    return changed;
+}
+
+PixelRect Editor::Nudge(int dx, int dy) {
+    if (stroking) Up();
+    if (!CanDraw()) return PixelRect();
+    Lifted l;
+    if (!Lift(l)) return PixelRect();
+    base = doc.layers[layer].cels[frame].pixels;
+    if (base.empty()) base.assign((size_t)doc.width * doc.height, 0);
+    dirty = PixelRect();
+    PixelRect was = l.rect;
+    l.rect.x += dx, l.rect.y += dy;
+    if (HasSelection()) selection = l.rect;
+    DropInvisibleSelection();
+    PixelRect changed = Place(l, was);
+    Commit("Move");
+    lifted = l;
+    return changed;
+}
+
+PixelRect Editor::ClearSelection() {
+    if (stroking) Up();
+    if (!HasSelection() || !CanDraw()) return PixelRect();
+    Bitmap cel = Cel(layer, frame);
+    base = doc.layers[layer].cels[frame].pixels;
+    PixelRect r = selection.intersection(cel.bounds());
+    FillRect(cel, r, 0);
+    dirty = r;
+    Commit("Clear");
+    return r;
+}
+
 PixelRect Editor::Down(PixelPoint p, bool isSecondary, bool shift, bool option) {
     if (stroking) Up();
     refusal = nullptr;
     strokeTool = tool;
-    // Option picks a color with any tool that draws one.
-    if (option && tool != kEyedropper) strokeTool = kEyedropper;
+    // Option picks a color with any tool that draws one, or erases.
+    if (option && strokeTool != kEyedropper && strokeTool != kSelect && strokeTool != kMove) strokeTool = kEyedropper;
     secondary = isSecondary;
+    start = last = p;
     if (strokeTool == kEyedropper) {
         stroking = true;
-        last = p;
         return Pick(p, secondary);
     }
+    if (strokeTool == kSelect) {
+        // The selection belongs to the stage: it's made whatever the layer.
+        stroking = true;
+        hadSelection = HasSelection();
+        return PixelRect();
+    }
     if (!CanDraw()) return PixelRect();
+    if (strokeTool == kMove) {
+        if (!Lift(moving)) return PixelRect();
+        base = doc.layers[layer].cels[frame].pixels;
+        if (base.empty()) base.assign((size_t)doc.width * doc.height, 0);
+        hadSelection = HasSelection();
+        dirty = PixelRect();
+        stroking = true;
+        return PixelRect();
+    }
 
     Bitmap cel = Cel(layer, frame);
     base = doc.layers[layer].cels[frame].pixels;
     index = strokeTool == kEraser ? 0 : (uint8_t)(secondary ? background : foreground);
     dirty = PixelRect();
+    PixelRect scratch;
+    if (strokeTool == kLine || strokeTool == kRectangle || strokeTool == kEllipse) {
+        stroking = true;
+        shape = PixelRect();
+        return DrawShape(p, shift);
+    }
     if (strokeTool == kFill) {
-        FloodFill(cel, p, index, contiguous, nullptr);
+        FloodFill(cel, p, index, contiguous, Clip(scratch));
         dirty = cel.bounds();
         stroking = true;
         return Up();
@@ -85,8 +241,25 @@ PixelRect Editor::Down(PixelPoint p, bool isSecondary, bool shift, bool option) 
     return Paint(path.data(), path.size());
 }
 
-PixelRect Editor::Drag(PixelPoint p) {
-    if (!stroking || p == last) return PixelRect();
+PixelRect Editor::Drag(PixelPoint p, bool shift) {
+    if (!stroking) return PixelRect();
+    // Shapes and selections follow Shift even when the pointer holds still.
+    if (strokeTool == kLine || strokeTool == kRectangle || strokeTool == kEllipse) {
+        last = p;
+        return DrawShape(p, shift);
+    }
+    if (strokeTool == kSelect) {
+        last = p;
+        return DragSelection(p, shift);
+    }
+    if (p == last) return PixelRect();
+    if (strokeTool == kMove) {
+        PixelRect was = moving.rect;
+        moving.rect.x += p.x - last.x, moving.rect.y += p.y - last.y;
+        last = p;
+        if (hadSelection) selection = moving.rect;
+        return Place(moving, was);
+    }
     if (strokeTool == kEyedropper) {
         last = p;
         return Pick(p, secondary);
@@ -99,7 +272,8 @@ PixelRect Editor::Drag(PixelPoint p) {
 
 PixelRect Editor::Paint(const PixelPoint *points, size_t count) {
     Bitmap cel = Cel(layer, frame);
-    PixelRect changed;
+    PixelRect changed, scratch;
+    const PixelRect *clip = Clip(scratch);
     if (brush == 1 && pixelPerfect && strokeTool == kPencil) {
         // The modern app redraws the whole pixel-perfect path on every move; following it a
         // point at a time gives the same pixels for a fraction of the work.
@@ -122,11 +296,11 @@ PixelRect Editor::Paint(const PixelPoint *points, size_t count) {
                 }
             }
             perfect.push_back(p);
-            Stamp(cel, &p, 1, 1, index, nullptr);
+            Stamp(cel, &p, 1, 1, index, clip);
             changed = changed.united(PixelRect(p.x, p.y, 1, 1));
         }
     } else {
-        Stamp(cel, points, count, brush, index, nullptr);
+        Stamp(cel, points, count, brush, index, clip);
         for (size_t i = 0; i < count; i++) changed = changed.united(BrushRect(points[i], brush));
     }
     changed = changed.intersection(cel.bounds());
@@ -138,6 +312,23 @@ PixelRect Editor::Up() {
     if (!stroking) return PixelRect();
     stroking = false;
     if (strokeTool == kEyedropper) return PixelRect();
+    if (strokeTool == kSelect) {
+        // A click without a drag clears the selection.
+        PixelRect was = selection;
+        if (last == start) selection = PixelRect();
+        return was;
+    }
+    if (strokeTool == kMove) {
+        if (hadSelection) selection = moving.rect;
+        DropInvisibleSelection();
+        Commit("Move");
+        lifted = moving;
+        return dirty;
+    }
+    if (strokeTool == kLine || strokeTool == kRectangle || strokeTool == kEllipse) {
+        Commit(strokeTool == kLine ? "Line" : strokeTool == kRectangle ? "Rectangle" : "Ellipse");
+        return dirty;
+    }
     if (strokeTool != kFill) {
         hasLastPencil = true;
         lastLayer = layer, lastFrame = frame;

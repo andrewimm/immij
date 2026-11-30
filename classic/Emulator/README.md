@@ -49,6 +49,8 @@ and opens samples.
 - `scrolltest.py` scrolls the canvas, palette, layer list and frame strip of a sprite that
   overflows them all, and edits the palette: adding, removing, reordering, the Color Picker and
   index 0's transparency.
+- `shapetest.py` draws lines, rectangles and ellipses (with Shift held through QMP), and selects,
+  moves, nudges and clears.
 - `paneltest.py` uses the layers panel and the timeline: hiding, choosing, adding, renaming,
   reordering and deleting layers; stepping, adding, duplicating, deleting, timing, reordering
   and playing frames.

@@ -8,8 +8,8 @@ using namespace immij;
 
 constexpr short kCaption = 16, kGrowBox = 15, kChecker = 8;
 // The sidebar: tools in a row, the two colors, the brush size, then the palette.
-constexpr short kSidebar = 128, kToolSize = 24, kToolsTop = 8, kWellsTop = 42, kWellSize = 22;
-constexpr short kBrushTop = 90, kSwatch = 12, kSwatchColumns = 8, kPaletteTop = 116, kInset = 8;
+constexpr short kSidebar = 128, kToolSize = 24, kToolsTop = 8, kToolsPerRow = 4, kWellsTop = 90, kWellSize = 22;
+constexpr short kBrushTop = 138, kOptionTop = 160, kSwatch = 12, kSwatchColumns = 8, kPaletteTop = 182, kInset = 8;
 // The layers panel on the right and the timeline along the bottom, as in the modern app.
 constexpr short kLayers = 160, kLayerRow = 24, kLayersTop = 24, kPanelButtons = 24, kThumb = 18;
 constexpr short kMinTimeline = 300, kTimeline = 96, kCell = 44, kCellThumb = 34, kControls = 26, kBar = 16;
@@ -48,8 +48,23 @@ static const char *const kIcons[kToolCount][16] = {
     {"............##..", "...........####.", "..........#####.", "........#.####..", ".........###....", "........#.#.....",
      ".......#.#......", "......#.#.......", ".....#.#........", "....#.#.........", "...#.#..........", "..#.#...........",
      "..##............", ".#..............", "................", "................"},
+    {"................", ".............#..", "............#...", "...........#....", "..........#.....", ".........#......",
+     "........#.......", ".......#........", "......#.........", ".....#..........", "....#...........", "...#............",
+     "..#.............", ".#..............", "................", "................"},
+    {"................", "................", "................", "..############..", "..#..........#..", "..#..........#..",
+     "..#..........#..", "..#..........#..", "..#..........#..", "..#..........#..", "..#..........#..", "..#..........#..",
+     "..############..", "................", "................", "................"},
+    {"................", "................", "................", ".....######.....", "...##......##...", "..#..........#..",
+     ".#............#.", ".#............#.", ".#............#.", ".#............#.", "..#..........#..", "...##......##...",
+     ".....######.....", "................", "................", "................"},
+    {"................", "................", "................", "...#.#.#.#.#.#..", "..#.............", ".............#..",
+     "..#.............", ".............#..", "..#.............", ".............#..", "..#.............", ".............#..",
+     "..#.#.#.#.#.#...", "................", "................", "................"},
+    {"................", ".......#........", "......###.......", ".....#####......", ".......#........", "...#...#...#....",
+     "..##...#...##...", ".#############..", "..##...#...##...", "...#...#...#....", ".......#........", ".....#####......",
+     "......###.......", ".......#........", "................", "................"},
 };
-static const char kToolKeys[kToolCount] = {'b', 'e', 'g', 'i'};
+static const char kToolKeys[kToolCount] = {'b', 'e', 'g', 'i', 'l', 'u', 'o', 'm', 'v'};
 
 DocWindow *DocWindow::windows = nullptr;
 DocWindow *DocWindow::tracking = nullptr;
@@ -482,15 +497,25 @@ void DocWindow::TogglePlaying() {
 
 UInt32 DocWindow::SleepTicks() {
     UInt32 now = TickCount(), sleep = 60;
-    for (DocWindow *d = windows; d; d = d->next)
+    for (DocWindow *d = windows; d; d = d->next) {
         if (d->playing) sleep = d->nextTick <= now ? 0 : d->nextTick - now < sleep ? d->nextTick - now : sleep;
+        if (d->editor->HasSelection() && sleep > 8) sleep = 8;
+    }
     return sleep;
 }
 
 void DocWindow::Tick() {
     UInt32 now = TickCount();
-    for (DocWindow *d = windows; d; d = d->next)
+    for (DocWindow *d = windows; d; d = d->next) {
         if (d->playing && now >= d->nextTick) d->Step(1);
+        // The front window's ants march every eighth of a second.
+        if (d->editor->HasSelection() && d->window == FrontWindow() && now >= d->antsTick) {
+            d->antsPhase = (d->antsPhase + 1) & 7;
+            d->antsTick = now + 8;
+            d->DrawMarquee();
+            FlushWindow(d->window);
+        }
+    }
 }
 
 void DocWindow::ZoomBy(int direction) {
@@ -642,13 +667,108 @@ void DocWindow::DrawCanvas(const PixelRect *only) {
     }
     RGBForeColor(&black);
     RGBBackColor(&white);
+    DrawMarquee();
 }
+
+/// Marching ants: a striped pen pattern around the selection, shifted a step at a time.
+void DocWindow::DrawMarquee() {
+    shownSelection = editor->selection;
+    if (!editor->HasSelection()) return;
+    SetPortWindowPort(window);
+    Rect canvas = CanvasRect(), area = CanvasArea(), r;
+    const PixelRect &s = editor->selection;
+    SetRect(&r, canvas.left + s.x * zoom, canvas.top + s.y * zoom, canvas.left + s.maxX() * zoom, canvas.top + s.maxY() * zoom);
+    RgnHandle clip = NewRgn();
+    GetClip(clip);
+    ClipRect(&area);
+    Pattern ants;
+    for (int y = 0; y < 8; y++) {
+        // Diagonal stripes four pixels wide, moved along by the phase.
+        uint8_t row = 0x0F;
+        int shift = (y + antsPhase) & 7;
+        ants.pat[y] = (uint8_t)((row << shift) | (row >> (8 - shift)));
+    }
+    RGBColor black = {0, 0, 0}, white = {0xFFFF, 0xFFFF, 0xFFFF};
+    RGBForeColor(&black);
+    RGBBackColor(&white);
+    PenPat(&ants);
+    FrameRect(&r);
+    PenNormal();
+    SetClip(clip);
+    DisposeRgn(clip);
+}
+
+void DocWindow::SelectionChanged() {
+    const PixelRect &now = editor->selection;
+    if (now == shownSelection) return;
+    PixelRect bounds(0, 0, editor->doc.width, editor->doc.height), was = shownSelection;
+    // The old ants are on the canvas, or over its edge on the desk, which only a full redraw covers.
+    bool inside = (was.isEmpty() || bounds.intersection(was) == was) && (now.isEmpty() || bounds.intersection(now) == now);
+    if (!inside) {
+        DrawCanvas(nullptr);
+    } else if (!was.isEmpty()) {
+        DrawCanvas(&was);
+    } else {
+        DrawMarquee();
+    }
+    FlushWindow(window);
+}
+
+void DocWindow::AfterEdit(const PixelRect &changed) {
+    SetPortWindowPort(window);
+    if (!changed.isEmpty()) {
+        editor->doc.Flatten(editor->frame, flat.data(), changed.x, changed.y, changed.maxX(), changed.maxY());
+        DrawCanvas(&changed);
+    }
+    SelectionChanged();
+    if (!changed.isEmpty()) {
+        UpdateLayerThumbnails();
+        DrawTimeline();
+    }
+    message = editor->refusal;
+    if (message) SysBeep(10);
+    DrawCaption();
+    FlushWindow(window);
+}
+
+void DocWindow::SelectAll() {
+    editor->SelectAll();
+    AfterEdit(PixelRect());
+}
+
+void DocWindow::Deselect() {
+    editor->Deselect();
+    AfterEdit(PixelRect());
+}
+
+void DocWindow::ClearSelection() { AfterEdit(editor->ClearSelection()); }
 
 
 static void ToolRect(int t, Rect &r) {
-    short left = kInset + t * kToolSize;
-    SetRect(&r, left, kToolsTop, left + kToolSize, kToolsTop + kToolSize);
+    short left = kInset + (t % kToolsPerRow) * kToolSize, top = kToolsTop + (t / kToolsPerRow) * kToolSize;
+    SetRect(&r, left, top, left + kToolSize, top + kToolSize);
 }
+
+/// The one option the chosen tool has, if any: pixel-perfect lines, contiguous fills, or filled shapes.
+static const char *OptionName(Tool t) {
+    switch (t) {
+    case kPencil: return "Pixel-perfect";
+    case kFill: return "Contiguous";
+    case kRectangle: case kEllipse: return "Filled";
+    default: return nullptr;
+    }
+}
+
+static bool *OptionValue(Editor &e) {
+    switch (e.tool) {
+    case kPencil: return &e.pixelPerfect;
+    case kFill: return &e.contiguous;
+    case kRectangle: case kEllipse: return &e.filled;
+    default: return nullptr;
+    }
+}
+
+static void OptionBox(Rect &r) { SetRect(&r, kInset, kOptionTop, kInset + 11, kOptionTop + 11); }
 
 /// A swatch's place, with the palette scrolled to show from row `first`.
 static void SwatchRect(int i, int first, Rect &r) {
@@ -764,6 +884,26 @@ void DocWindow::DrawSidebar() {
     }
     RGBBackColor(&face);
 
+    // The chosen tool's option, as a checkbox.
+    if (const char *name = OptionName(editor->tool)) {
+        Rect box;
+        OptionBox(box);
+        RGBBackColor(&white);
+        EraseRect(&box);
+        RGBForeColor(&black);
+        FrameRect(&box);
+        if (*OptionValue(*editor)) {
+            MoveTo(box.left + 2, box.top + 2);
+            LineTo(box.right - 3, box.bottom - 3);
+            MoveTo(box.right - 3, box.top + 2);
+            LineTo(box.left + 2, box.bottom - 3);
+        }
+        RGBBackColor(&face);
+        Str255 label;
+        SetPString(label, name);
+        MoveTo(box.right + 5, box.bottom - 2);
+        DrawString(label);
+    }
     RGBForeColor(&black);
     RGBBackColor(&white);
     DrawPalette();
@@ -1373,9 +1513,11 @@ void DocWindow::Stroke(Point where, short modifiers) {
         return;
     }
     auto show = [&](const PixelRect &r) {
-        if (r.isEmpty()) return;
-        editor->doc.Flatten(editor->frame, flat.data(), r.x, r.y, r.maxX(), r.maxY());
-        DrawCanvas(&r);
+        if (!r.isEmpty()) {
+            editor->doc.Flatten(editor->frame, flat.data(), r.x, r.y, r.maxX(), r.maxY());
+            DrawCanvas(&r);
+        }
+        SelectionChanged();
         FlushWindow(window);
     };
     show(r);
@@ -1384,13 +1526,16 @@ void DocWindow::Stroke(Point where, short modifiers) {
         DrawSidebar();
     }
     PixelPoint last = PixelAt(where);
+    bool shift = modifiers & shiftKey;
     while (StillDown() && editor->IsStroking()) {
         Point now;
         GetMouse(&now);
         PixelPoint p = PixelAt(now);
-        if (p != last) {
-            show(editor->Drag(p));
-            last = p;
+        bool held = ShiftHeld();
+        // Shapes and selections change with Shift even while the pointer holds still.
+        if (p != last || held != shift) {
+            show(editor->Drag(p, held));
+            last = p, shift = held;
             if (editor->foreground != foreground || editor->background != background) {
                 foreground = editor->foreground, background = editor->background;
                 DrawSidebar();
@@ -1412,6 +1557,11 @@ void DocWindow::SidebarClick(Point where, short modifiers) {
         Rect r;
         ToolRect(t, r);
         if (PtInRect(where, &r)) return SetTool((Tool)t);
+    }
+    if (OptionName(editor->tool) && where.v >= kOptionTop && where.v < kOptionTop + 12) {
+        bool *value = OptionValue(*editor);
+        *value = !*value;
+        return DrawSidebar();
     }
     Rect wells;
     SetRect(&wells, kInset, kWellsTop, kInset + 12 + kWellSize, kWellsTop + 12 + kWellSize);
@@ -1503,19 +1653,27 @@ void DocWindow::EditColor(int i) {
     Changed();
 }
 
-bool DocWindow::Key(char c) {
+bool DocWindow::Key(char c, short modifiers) {
     for (int t = 0; t < kToolCount; t++) {
         if (c == kToolKeys[t] || c == kToolKeys[t] - 32) {
             SetTool((Tool)t);
             return true;
         }
     }
+    int step = modifiers & shiftKey ? 8 : 1;
     switch (c) {
     case 'x': case 'X': editor->SwapColors(); SetPortWindowPort(window); DrawSidebar(); return true;
     case '[': editor->SetBrush(editor->brush - 1); SetPortWindowPort(window); DrawSidebar(); return true;
     case ']': editor->SetBrush(editor->brush + 1); SetPortWindowPort(window); DrawSidebar(); return true;
-    case ',': case 0x1C: Step(-1); return true;  // and the left arrow
-    case '.': case 0x1D: Step(1); return true;   // and the right arrow
+    case ',': Step(-1); return true;
+    case '.': Step(1); return true;
+    // The arrows nudge the selection, or the whole layer, as in the modern app.
+    case 0x1C: AfterEdit(editor->Nudge(-step, 0)); return true;
+    case 0x1D: AfterEdit(editor->Nudge(step, 0)); return true;
+    case 0x1E: AfterEdit(editor->Nudge(0, -step)); return true;
+    case 0x1F: AfterEdit(editor->Nudge(0, step)); return true;
+    case 0x08: case 0x7F: ClearSelection(); return true;  // Delete, and forward delete
+    case 0x1B: Deselect(); return true;                    // Escape
     case ' ': case 0x0D: case 0x03: TogglePlaying(); return true;
     }
     return false;

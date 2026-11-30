@@ -10,3 +10,5 @@ run "$first"; python3 -I "$E/drawtest.py" | grep -E "FAIL|passed" | sed 's/^/dra
 run "()"; python3 -I "$E/paneltest.py" | grep -E "FAIL|passed" | sed 's/^/panels: /'
 key meta_l-w pause meta_l-d pause pause
 IMMIJ_IN_SAMPLES=1 python3 -I "$E/scrolltest.py" | grep -E "FAIL|passed" | sed 's/^/scrolling and palette: /'
+key meta_l-w pause meta_l-d pause pause
+run "()"; python3 -I "$E/shapetest.py" | grep -E "FAIL|passed" | sed 's/^/shapes and selection: /'

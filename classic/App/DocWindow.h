@@ -29,7 +29,10 @@ public:
 
     void Click(Point where, short modifiers, UInt32 when);
     /// A key without Command; true if the window used it.
-    bool Key(char c);
+    bool Key(char c, short modifiers);
+    void SelectAll();
+    void Deselect();
+    void ClearSelection();
     /// The cursor for a point in the window: a crosshair over the canvas.
     bool IsOverCanvas(Point where);
 
@@ -81,6 +84,14 @@ private:
     void UpdateLayerThumbnails();
     void UpdateTimeline(int from, int to);
     void DrawCellFrame(int frame);
+    /// Redraws after an edit: its pixels, the marquee, the thumbnails and the caption.
+    void AfterEdit(const immij::PixelRect &changed);
+    /// The selection's marching ants, from Tick; and redrawing what's needed when it changes.
+    void DrawMarquee();
+    void SelectionChanged();
+    immij::PixelRect shownSelection;
+    int antsPhase = 0;
+    UInt32 antsTick = 0;
     void DrawTimelineStatus();
     void LayersClick(Point where, UInt32 when);
     void TimelineClick(Point where);

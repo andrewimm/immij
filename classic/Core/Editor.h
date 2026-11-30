@@ -7,7 +7,7 @@
 
 namespace immij {
 
-enum Tool { kPencil, kEraser, kFill, kEyedropper, kToolCount };
+enum Tool { kPencil, kEraser, kFill, kEyedropper, kLine, kRectangle, kEllipse, kSelect, kMove, kToolCount };
 
 /// One reversible piece of a step.
 struct Op {
@@ -39,18 +39,32 @@ public:
     Document doc;
     Tool tool = kPencil;
     int brush = 1;  // 1 to 32
-    bool pixelPerfect = true, contiguous = true;
+    bool pixelPerfect = true, contiguous = true, filled = false;
+    /// The stage's selection, in sprite pixels: empty for none. It limits every tool, may hang
+    /// over the canvas's edge while moved pixels are held, and isn't part of undo.
+    PixelRect selection;
+    bool HasSelection() const { return !selection.isEmpty(); }
     int foreground = 1, background = 0;
     int layer = 0, frame = 0;
 
     // A stroke. Each returns the sprite pixels it changed, to redraw; an empty rect if none.
+    // Shift constrains shapes and selections; with the pencil or eraser it draws a line from
+    // where the last stroke ended.
     PixelRect Down(PixelPoint p, bool secondary, bool shift, bool option);
-    PixelRect Drag(PixelPoint p);
+    PixelRect Drag(PixelPoint p, bool shift = false);
     PixelRect Up();
     bool IsStroking() const { return stroking; }
 
     /// Why the last command did nothing, for the app to show; null if it did something.
     const char *refusal = nullptr;
+
+    // The selection. Each command returns the pixels it changed.
+    void SelectAll() { selection = PixelRect(0, 0, doc.width, doc.height); }
+    void Deselect() { selection = PixelRect(); }
+    /// Moves the selection's pixels, or the whole layer's, by whole pixels.
+    PixelRect Nudge(int dx, int dy);
+    /// Clears the selected pixels to index 0.
+    PixelRect ClearSelection();
 
     // Layers. Indices count from the bottom.
     void AddLayer();
@@ -115,6 +129,20 @@ private:
     /// The pixels of a cel that differ from `base`, as an op; false if none do.
     bool PixelOp(int layer, int frame, const Bytes &base, PixelRect within, Op &op);
     void Commit(const char *name);
+    /// The area tools may change: the selection, if there is one, within the canvas.
+    const PixelRect *Clip(PixelRect &scratch) const;
+    PixelRect DrawShape(PixelPoint p, bool constrained);
+    PixelRect DragSelection(PixelPoint p, bool constrained);
+    /// Pixels lifted for moving: the layer without them, and them, at `rect`.
+    struct Lifted {
+        bool valid = false;
+        int layer = 0, frame = 0;
+        Bytes ground, content;
+        PixelRect rect;
+    };
+    bool Lift(Lifted &out);
+    PixelRect Place(const Lifted &l, const PixelRect &was);
+    void DropInvisibleSelection();
     /// Ops that renumber every pixel through `table`, then set the palette to `colors`.
     std::vector<Op> Remap(const uint8_t table[256], const std::vector<Color> &colors);
     /// Does the step's ops and records it, choosing `layerAfter` and `frameAfter`.
@@ -137,6 +165,10 @@ private:
     bool hasLastPencil = false;
     int lastLayer = 0, lastFrame = 0;
     PixelPoint lastPencil = {0, 0};
+    PixelPoint start = {0, 0};
+    PixelRect shape;  // what the shape being dragged covers now
+    bool hadSelection = false;
+    Lifted lifted, moving;  // the pixels last moved, kept for the next move; those moving now
 };
 
 }  // namespace immij

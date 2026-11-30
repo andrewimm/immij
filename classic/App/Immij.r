@@ -62,7 +62,10 @@ resource 'MENU' (130) {
         "Cut", noIcon, "X", noMark, plain;
         "Copy", noIcon, "C", noMark, plain;
         "Paste", noIcon, "V", noMark, plain;
-        "Clear", noIcon, noKey, noMark, plain
+        "Clear", noIcon, noKey, noMark, plain;
+        "-", noIcon, noKey, noMark, plain;
+        "Select All", noIcon, "A", noMark, plain;
+        "Deselect", noIcon, "D", noMark, plain
     }
 };
 
@@ -94,7 +97,7 @@ resource 'MENU' (133) {
     133, textMenuProc, allEnabled, enabled, "Frame",
     {
         "Add Frame", noIcon, noKey, noMark, plain;
-        "Duplicate Frame", noIcon, "D", noMark, plain;
+        "Duplicate Frame", noIcon, noKey, noMark, plain;
         "Delete Frame", noIcon, noKey, noMark, plain;
         "-", noIcon, noKey, noMark, plain;
         "Duration\0xC9", noIcon, noKey, noMark, plain;

@@ -117,7 +117,7 @@ static void TestUndoRestoresExactly() {
             steps += e.changeCount != before;
         }
         Bytes edited = WriteIMJ(e.doc);
-        CHECK(steps > 30 && edited != original, "%s: only %d steps changed anything", name, steps);
+        CHECK(steps > 20 && edited != original, "%s: only %d steps changed anything", name, steps);
         int undone = 0;
         while (e.CanUndo()) e.Undo(), undone++;
         CHECK(undone == steps, "%s: %d steps, %d undone", name, steps, undone);
@@ -395,7 +395,161 @@ static void TestPaletteChoices() {
     CHECK(!two.CanRemoveColor(1), "a palette keeps at least two colors");
 }
 
+/// A cel's pixels as rows of digits, for readable expectations.
+static std::string Rows(const Editor &e, int l = 0, int f = 0) {
+    Bytes p = Pixels(e, l, f);
+    std::string s;
+    for (int y = 0; y < e.doc.height; y++) {
+        for (int x = 0; x < e.doc.width; x++) s += (char)('0' + p[(size_t)y * e.doc.width + x]);
+        s += '\n';
+    }
+    return s;
+}
+
+static void SetRows(Editor &e, const char *rows) {
+    Bytes &p = e.doc.layers[0].cels[0].pixels;
+    p.assign((size_t)e.doc.width * e.doc.height, 0);
+    for (size_t i = 0, k = 0; rows[k]; k++)
+        if (rows[k] != '\n') p[i++] = (uint8_t)(rows[k] - '0');
+}
+
+static void Drag(Editor &e, std::initializer_list<PixelPoint> points, bool shift = false) {
+    const PixelPoint *p = points.begin();
+    e.Down(*p, false, shift, false);
+    for (++p; p != points.end(); ++p) e.Drag(*p, shift);
+    e.Up();
+}
+
+/// Shapes rubber-band from the cel as it was, and match the drawing rules Swift's tests verify.
+static void TestShapes() {
+    RNG r = {31};
+    for (int trial = 0; trial < 600; trial++) {
+        int w = r.Range(2, 24), h = r.Range(2, 24);
+        Editor e(Blank(w, h, 1, 1));
+        Bytes &cel = e.doc.layers[0].cels[0].pixels;
+        cel.resize((size_t)w * h);
+        for (uint8_t &v : cel) v = (uint8_t)r.Next(3);
+        Bytes before = cel;
+        e.tool = (Tool)(kLine + r.Next(3));
+        e.filled = r.Next(2);
+        e.SetBrush(r.Next(3) ? 1 : r.Range(2, 4));
+        e.foreground = r.Range(3, 5);
+        PixelPoint a = {r.Range(-3, w + 2), r.Range(-3, h + 2)};
+        std::vector<PixelPoint> moves(1, a);
+        for (int n = r.Range(1, 8); n; n--) moves.push_back({r.Range(-3, w + 2), r.Range(-3, h + 2)});
+        e.Down(a, false, false, false);
+        for (size_t i = 1; i < moves.size(); i++) e.Drag(moves[i]);
+        e.Up();
+        Bytes expected = before;
+        Bitmap b = {w, h, expected.data()};
+        PixelPoint end = moves.back();
+        if (e.tool == kLine) {
+            Path line = Line(a, end);
+            Stamp(b, line.data(), line.size(), e.brush, (uint8_t)e.foreground, nullptr);
+        } else if (e.tool == kRectangle) {
+            DrawRectangle(b, PixelRect::Spanning(a, end), e.filled, (uint8_t)e.foreground, nullptr);
+        } else {
+            DrawEllipse(b, PixelRect::Spanning(a, end), e.filled, (uint8_t)e.foreground, nullptr);
+        }
+        CHECK(Pixels(e, 0, 0) == expected, "trial %d: tool %d leaves only the final shape", trial, e.tool);
+    }
+
+    // Shift: lines snap to horizontal, vertical or 45 degrees; boxes become squares.
+    Editor e(Blank(8, 8, 1, 1));
+    e.tool = kLine;
+    Drag(e, {{0, 0}, {5, 2}}, true);
+    CHECK(Rows(e) == "11111100\n00000000\n00000000\n00000000\n00000000\n00000000\n00000000\n00000000\n", "snapped flat:\n%s", Rows(e).c_str());
+    e.Undo();
+    Drag(e, {{0, 0}, {3, 4}}, true);
+    CHECK(Rows(e) == "10000000\n01000000\n00100000\n00010000\n00001000\n00000000\n00000000\n00000000\n", "snapped diagonal:\n%s", Rows(e).c_str());
+    e.Undo();
+    // Neither nearly flat nor nearly upright: a 45 degree line.
+    Drag(e, {{0, 0}, {4, 3}}, true);
+    CHECK(Rows(e) == "10000000\n01000000\n00100000\n00010000\n00001000\n00000000\n00000000\n00000000\n", "snapped to 45 degrees:\n%s", Rows(e).c_str());
+    e.Undo();
+    // Shapes stay inside the selection too.
+    e.selection = PixelRect(0, 0, 3, 8);
+    Drag(e, {{0, 7}, {7, 7}});
+    CHECK(Rows(e) == "00000000\n00000000\n00000000\n00000000\n00000000\n00000000\n00000000\n11100000\n", "a clipped line:\n%s", Rows(e).c_str());
+    e.Undo();
+    e.Deselect();
+    e.tool = kRectangle;
+    e.filled = true;
+    Drag(e, {{1, 1}, {6, 3}}, true);
+    CHECK(Rows(e) == "00000000\n01111110\n01111110\n01111110\n01111110\n01111110\n01111110\n00000000\n", "squared:\n%s", Rows(e).c_str());
+    CHECK(strcmp(e.UndoName(), "Rectangle") == 0, "named");
+}
+
+static void TestSelection() {
+    Editor e(Blank(6, 4, 1, 1));
+    // Dragging selects, within the canvas; Shift makes it square; a click clears it.
+    e.tool = kSelect;
+    Drag(e, {{1, 1}, {9, 2}});
+    CHECK(e.selection == PixelRect(1, 1, 5, 2), "selected %d,%d %dx%d", e.selection.x, e.selection.y, e.selection.width, e.selection.height);
+    Drag(e, {{0, 0}, {2, 1}}, true);
+    CHECK(e.selection == PixelRect(0, 0, 3, 3), "squared");
+    Drag(e, {{3, 3}});
+    CHECK(!e.HasSelection(), "a click deselects");
+    unsigned long count = e.changeCount;
+    e.doc.layers[0].cels[0].pixels.assign(24, 4);
+    e.Down({1, 1}, false, false, true);
+    e.Up();
+    CHECK(e.changeCount == count && e.foreground == 1, "option doesn't pick with the select tool");
+    e.doc.layers[0].cels[0].pixels = Bytes();
+
+    // Every tool stays inside it.
+    e.selection = PixelRect(1, 1, 3, 2);
+    e.tool = kPencil;
+    Drag(e, {{0, 1}, {5, 1}});
+    e.tool = kFill;
+    e.foreground = 2;
+    Drag(e, {{2, 2}});
+    CHECK(Rows(e) == "000000\n011100\n022200\n000000\n", "clipped:\n%s", Rows(e).c_str());
+    e.ClearSelection();
+    CHECK(Rows(e) == "000000\n000000\n000000\n000000\n" && strcmp(e.UndoName(), "Clear") == 0, "cleared");
+    e.Undo();
+
+    // Moving lifts the selection: index 0 is left behind, and the content's own 0s let the
+    // layer show through. The selection goes along.
+    SetRows(e, "330000\n301000\n000000\n000000\n");
+    e.selection = PixelRect(0, 0, 2, 2);
+    e.tool = kMove;
+    e.Down({0, 0}, false, false, false);
+    e.Drag({1, 0});
+    CHECK(e.selection == PixelRect(1, 0, 2, 2), "the selection moves while dragging");
+    e.Drag({2, 1});
+    e.Up();
+    CHECK(Rows(e) == "000000\n003300\n003000\n000000\n", "moved:\n%s", Rows(e).c_str());
+    CHECK(e.selection == PixelRect(2, 1, 2, 2), "the selection moved with it");
+    e.Undo();
+    CHECK(Rows(e) == "330000\n301000\n000000\n000000\n", "undo puts it back:\n%s", Rows(e).c_str());
+    e.selection = PixelRect(0, 0, 2, 2);
+    SetRows(e, "330000\n301000\n000000\n000000\n");
+    e.selection = PixelRect(0, 0, 2, 1);
+    Drag(e, {{0, 0}, {1, 1}});
+    CHECK(Rows(e) == "000000\n333000\n000000\n000000\n", "transparent over the ground:\n%s", Rows(e).c_str());
+    // The moved pixels' own 0s don't cover what's under them.
+    SetRows(e, "330000\n301000\n000000\n000000\n");
+    e.selection = PixelRect(0, 0, 2, 2);
+    Drag(e, {{0, 0}, {1, 0}});
+    CHECK(Rows(e) == "033000\n031000\n000000\n000000\n", "see-through over color:\n%s", Rows(e).c_str());
+
+    // Moved off the edge and back, nothing's lost: the lifted pixels are kept between moves.
+    e.Deselect();
+    SetRows(e, "120000\n340000\n000000\n000000\n");
+    for (int i = 0; i < 3; i++) e.Nudge(-1, 0);
+    CHECK(Rows(e) == "000000\n000000\n000000\n000000\n", "all gone off the edge");
+    for (int i = 0; i < 3; i++) e.Nudge(1, 0);
+    CHECK(Rows(e) == "120000\n340000\n000000\n000000\n", "all back:\n%s", Rows(e).c_str());
+    // A selection that leaves the canvas entirely is dropped.
+    e.selection = PixelRect(0, 0, 1, 1);
+    e.Nudge(-1, 0);
+    CHECK(!e.HasSelection(), "an invisible selection goes");
+}
+
 void RunEditorTests() {
+    TestShapes();
+    TestSelection();
     TestPaletteChoices();
     TestPixelAt();
     TestStructureMatchesSwift("structure.txt");

@@ -65,13 +65,16 @@ def find_cross(img):
         v = pixel(img, x, y)
         sides = [pixel(img, x, y - 1), pixel(img, x, y + 1)] if horizontal else [pixel(img, x - 1, y), pixel(img, x + 1, y)]
         return any(all(a + b == 255 for a, b in zip(v, s)) for s in sides) and v != sides[0]
-    for y in range(6, h - 6):
-        for x in range(6, w - 6):
+    for y in range(9, h - 9):
+        for x in range(9, w - 9):
             if not inverse_of_side(x, y - 3, False) or not inverse_of_side(x, y + 3, False):
                 continue
             vertical = sum(inverse_of_side(x, y + k, False) for k in range(-5, 6) if k)
             horizontal = sum(inverse_of_side(x + k, y, True) for k in range(-5, 6) if k)
-            if vertical >= 9 and horizontal >= 9:
+            # The crosshair's arms stop within six pixels (the vertical one reaches six below):
+            # a longer plus, like the move tool's icon, isn't it.
+            beyond = sum(inverse_of_side(x, y + k, False) for k in (-8, -7, 7, 8)) + sum(inverse_of_side(x + k, y, True) for k in (-8, -7, 7, 8))
+            if vertical >= 9 and horizontal >= 9 and beyond == 0:
                 return (x, y)
     return None
 
@@ -196,10 +199,10 @@ class Window:
         self.timeline = (self.l + 129, self.caption - 96, self.panel - 1, self.caption)
         self.frame = (self.l + 129, self.t, self.panel - 1, self.caption - 96 - 1)
     def palette_arrow(self, down):
-        top, fit = self.t + 115, (self.caption - 24 - 116 - self.t) // 12
+        top, fit = self.t + 181, (self.caption - 24 - 182 - self.t) // 12
         return (self.l + 116, top + fit * 12 - 6) if down else (self.l + 116, top + 8)
     def swatch(self, i, first_row=0):
-        return (self.l + 8 + (i % 8) * 12 + 6, self.t + 116 + (i // 8 - first_row) * 12 + 6)
+        return (self.l + 8 + (i % 8) * 12 + 6, self.t + 182 + (i // 8 - first_row) * 12 + 6)
     def layers_arrow(self):
         fit = (self.caption - 24 - 24 - self.t) // 24
         return (self.r - 12, self.t + 23 + fit * 24 - 6)
@@ -227,8 +230,8 @@ def window_for(width, height, colors, screen=(640, 480), left=12, top=48):
     chrome_w, chrome_h = 128 + 160 + 2 + 16 + 16, 16 + 96 + 1 + 16 + 16
     zoom = next((z for z in (32, 24, 16, 12, 8, 6, 4, 3, 2, 1) if width * z + chrome_w <= max_w and height * z + chrome_h <= max_h), 1)
     w, h = width * zoom + chrome_w, height * zoom + chrome_h
-    h = max(h, 116 + (colors + 7) // 8 * 12 + 24 + 16 + 4)
-    w, h = max(w, 300 + 128 + 160), max(h, 116 + 48 + 24 + 16 + 8)
+    h = max(h, 182 + (colors + 7) // 8 * 12 + 24 + 16 + 4)
+    w, h = max(w, 300 + 128 + 160), max(h, 182 + 48 + 24 + 16 + 8)
     return Window(min(w, max_w), min(h, max_h))
 
 # Mac OS X has a USB tablet (run-osx.sh adds one): the pointer goes exactly where it's sent,
@@ -257,6 +260,11 @@ def tablet(x, y, buttons=None, size=(1024, 768)):
         events.append({'type': 'btn', 'data': {'down': buttons, 'button': 'left'}})
     qmp({'execute': 'input-send-event', 'arguments': {'events': events}})
     time.sleep(0.05)
+
+def hold(key, down):
+    """Presses or releases a key and leaves it that way, as Shift during a drag."""
+    qmp({'execute': 'input-send-event', 'arguments': {'events': [{'type': 'key', 'data': {'down': down, 'key': {'type': 'qcode', 'data': key}}}]}})
+    time.sleep(0.1)
 
 def tap(x, y, twice=False):
     """A click, or a double-click, at (x, y)."""

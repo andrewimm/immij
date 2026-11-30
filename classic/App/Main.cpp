@@ -10,7 +10,7 @@
 enum { kMenuBar = 128, kAppleMenu = 128, kFileMenu = 129, kEditMenu = 130, kViewMenu = 131, kLayerMenu = 132, kFrameMenu = 133, kPaletteMenu = 134 };
 enum { kAboutItem = 1 };
 enum { kOpenItem = 1, kCloseItem = 2, kSaveItem = 4, kSaveAsItem = 5, kQuitItem = 7 };
-enum { kUndoItem = 1, kRedoItem = 2 };
+enum { kUndoItem = 1, kRedoItem = 2, kClearItem = 7, kSelectAllItem = 9, kDeselectItem = 10 };
 enum { kZoomInItem = 1, kZoomOutItem = 2 };
 enum { kAddLayerItem = 1, kDuplicateLayerItem, kMergeDownItem, kDeleteLayerItem, kRenameLayerItem = 6, kHideLayerItem, kLockLayerItem,
        kLayerListStart = 10 };
@@ -69,7 +69,10 @@ static void UpdateMenus() {
     Enable(kEditMenu, kRedoItem, d && d->Edits().CanRedo());
     SetItemText(kEditMenu, kUndoItem, "Undo", d ? d->Edits().UndoName() : "");
     SetItemText(kEditMenu, kRedoItem, "Redo", d ? d->Edits().RedoName() : "");
-    for (short item = 4; item <= 7; item++) Enable(kEditMenu, item, desk);
+    for (short item = 4; item <= 6; item++) Enable(kEditMenu, item, desk);
+    Enable(kEditMenu, kClearItem, desk || (d && d->Edits().HasSelection()));
+    Enable(kEditMenu, kSelectAllItem, d);
+    Enable(kEditMenu, kDeselectItem, d && d->Edits().HasSelection());
 
     // The layers, top first, the one being drawn on checked.
     // Counted here: Carbon's name for CountMItems isn't in Retro68's import library.
@@ -138,6 +141,9 @@ static void DoMenu(long choice) {
     case kEditMenu:
         if (d && item == kUndoItem) d->Undo(false);
         else if (d && item == kRedoItem) d->Undo(true);
+        else if (d && item == kClearItem) d->ClearSelection();
+        else if (d && item == kSelectAllItem) d->SelectAll();
+        else if (d && item == kDeselectItem) d->Deselect();
 #if !TARGET_API_MAC_CARBON
         // Desk accessories expect Undo, Cut, Copy, Paste and Clear at the classic positions.
         else if (!d) SystemEdit(item == kUndoItem ? 0 : item - 2);
@@ -215,6 +221,16 @@ static void HandleKey(const EventRecord &e) {
     DocWindow *d = DocWindow::Front();
     // Save As and Redo have no menu keys of their own; Command-Shift is what later Mac apps
     // settled on.
+    // Command-Option-D and -F duplicate and add frames, as in the modern app. Option changes the
+    // character a key types, so these go by key code.
+    if ((e.modifiers & cmdKey) && (e.modifiers & optionKey) && d) {
+        int code = (int)((e.message & keyCodeMask) >> 8);
+        if (code == 0x02 || code == 0x03) {
+            d->Edits().AddFrame(code == 0x02);
+            d->Changed();
+        }
+        return;
+    }
     if ((e.modifiers & cmdKey) && (e.modifiers & shiftKey)) {
         if (d && (c | 0x20) == 's') d->Save(true);
         else if (d && (c | 0x20) == 'z') d->Undo(true);
@@ -226,7 +242,7 @@ static void HandleKey(const EventRecord &e) {
         DoMenu(MenuKey(c));
         return;
     }
-    if (d) d->Key(c);
+    if (d) d->Key(c, e.modifiers);
 }
 
 /// A crosshair over a canvas, the arrow everywhere else.

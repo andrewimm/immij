@@ -100,3 +100,11 @@ inline Rect WindowArea() {
     r.top += MenuBarHeight();
     return r;
 }
+
+/// Whether Shift is held right now, for drags that change with it mid-way. The key map has a bit
+/// per key code; Shift is key code 56.
+inline bool ShiftHeld() {
+    uint8_t keys[16];  // a KeyMap, as Multiversal declares GetKeys
+    GetKeys(keys);
+    return keys[56 / 8] & (1 << (56 % 8));
+}

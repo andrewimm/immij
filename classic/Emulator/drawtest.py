@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vm
 
 ORIGIN = (12, 48)              # the window's content, as the app places its first window
-SIDEBAR_SWATCH = (8, 116, 12)  # palette left, top, size within the sidebar
+SIDEBAR_SWATCH = (8, 182, 12)  # palette left, top, size within the sidebar
 results = []
 
 def check(name, ok, detail=''):
@@ -42,7 +42,7 @@ def keys(*k):
     time.sleep(0.4)
 
 def well():
-    return vm.pixel(vm.screen(), ORIGIN[0] + 8 + 6, ORIGIN[1] + 42 + 6)
+    return vm.pixel(vm.screen(), ORIGIN[0] + 8 + 6, ORIGIN[1] + 90 + 6)
 
 def swatch(i):
     left, top, size = SIDEBAR_SWATCH
@@ -75,7 +75,7 @@ vm.click(*sw)
 away()
 c9 = vm.pixel(vm.screen(), *sw)
 check('the swatch became the drawing color', well() == c9, '%s vs %s' % (well(), c9))
-plus = (ORIGIN[0] + 128 - 8 - 16 + 8, ORIGIN[1] + 90 + 8)
+plus = (ORIGIN[0] + 128 - 8 - 16 + 8, ORIGIN[1] + 138 + 8)
 vm.click(*plus)
 vm.click(*at(12, 3))
 away()
@@ -103,7 +103,7 @@ vm.click(*at(30, 1))
 away()
 check('picking see-through leaves the drawing color', clear(sprite(30, 1)) and well() == before)
 keys('e')
-minus = (ORIGIN[0] + 128 - 8 - 32 - 2 + 8, ORIGIN[1] + 90 + 8)
+minus = (ORIGIN[0] + 128 - 8 - 32 - 2 + 8, ORIGIN[1] + 138 + 8)
 vm.click(*minus)
 vm.drag([at(16, 14), at(16, 18)])
 target = sprite(17, 16)
