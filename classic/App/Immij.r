@@ -25,7 +25,7 @@ resource 'SIZE' (-1) {
     3 * 1024 * 1024
 };
 
-resource 'MBAR' (128) { { 128, 129, 130, 131, 132 } };
+resource 'MBAR' (128) { { 128, 129, 130, 131, 132, 133 } };
 
 resource 'MENU' (128) {
     128, textMenuProc, 0x7FFFFFFD, enabled, apple,
@@ -66,18 +66,40 @@ resource 'MENU' (131) {
     131, textMenuProc, allEnabled, enabled, "View",
     {
         "Zoom In", noIcon, "+", noMark, plain;
-        "Zoom Out", noIcon, "-", noMark, plain;
+        "Zoom Out", noIcon, "-", noMark, plain
+    }
+};
+
+/* The commands, then the front window's layers, top first. */
+resource 'MENU' (132) {
+    132, textMenuProc, allEnabled, enabled, "Layer",
+    {
+        "Add Layer", noIcon, noKey, noMark, plain;
+        "Duplicate Layer", noIcon, "J", noMark, plain;
+        "Merge Down", noIcon, noKey, noMark, plain;
+        "Delete Layer", noIcon, noKey, noMark, plain;
+        "-", noIcon, noKey, noMark, plain;
+        "Rename Layer…", noIcon, noKey, noMark, plain;
+        "Hide Layer", noIcon, noKey, noMark, plain;
+        "Lock Layer", noIcon, noKey, noMark, plain;
+        "-", noIcon, noKey, noMark, plain
+    }
+};
+
+resource 'MENU' (133) {
+    133, textMenuProc, allEnabled, enabled, "Frame",
+    {
+        "Add Frame", noIcon, noKey, noMark, plain;
+        "Duplicate Frame", noIcon, "D", noMark, plain;
+        "Delete Frame", noIcon, noKey, noMark, plain;
+        "-", noIcon, noKey, noMark, plain;
+        "Duration…", noIcon, noKey, noMark, plain;
+        "Move Left", noIcon, noKey, noMark, plain;
+        "Move Right", noIcon, noKey, noMark, plain;
         "-", noIcon, noKey, noMark, plain;
         "Play", noIcon, noKey, noMark, plain;
         "Previous Frame", noIcon, noKey, noMark, plain;
         "Next Frame", noIcon, noKey, noMark, plain
-    }
-};
-
-/* Filled in with the front window's layers, top first. */
-resource 'MENU' (132) {
-    132, textMenuProc, allEnabled, enabled, "Layer",
-    {
     }
 };
 
@@ -126,4 +148,34 @@ resource 'ALRT' (130, "Save Changes") {
     {60, 60, 190, 402}, 130,
     { OK, visible, silent; OK, visible, silent; OK, visible, silent; OK, visible, silent },
     alertPositionMainScreen
+};
+
+/* Asking for a layer's name: item 4 is the text. */
+resource 'DLOG' (131, "Rename Layer") {
+    {80, 80, 176, 400}, movableDBoxProc, visible, noGoAway, 0, 131, "Rename Layer", alertPositionMainScreen
+};
+
+resource 'DITL' (131, "Rename Layer") {
+    {
+        {62, 230, 82, 300}, Button { enabled, "Rename" },
+        {62, 146, 82, 216}, Button { enabled, "Cancel" },
+        {16, 14, 32, 64}, StaticText { disabled, "Name:" },
+        {16, 70, 32, 300}, EditText { enabled, "" }
+    }
+};
+
+/* A frame's duration: item 4 is the milliseconds, item 6 applies it to every frame. */
+resource 'DLOG' (132, "Frame Duration") {
+    {80, 80, 196, 360}, movableDBoxProc, visible, noGoAway, 0, 132, "Frame Duration", alertPositionMainScreen
+};
+
+resource 'DITL' (132, "Frame Duration") {
+    {
+        {82, 190, 102, 260}, Button { enabled, "OK" },
+        {82, 106, 102, 176}, Button { enabled, "Cancel" },
+        {16, 14, 32, 78}, StaticText { disabled, "Duration:" },
+        {16, 84, 32, 144}, EditText { enabled, "" },
+        {16, 152, 32, 260}, StaticText { disabled, "milliseconds" },
+        {46, 84, 64, 260}, CheckBox { enabled, "Apply to all frames" }
+    }
 };

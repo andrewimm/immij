@@ -25,7 +25,7 @@ public:
     bool Save(bool choosing);
     bool HasChanges() const { return editor->changeCount != savedCount; }
 
-    void Click(Point where, short modifiers);
+    void Click(Point where, short modifiers, UInt32 when);
     /// A key without Command; true if the window used it.
     bool Key(char c);
     /// The cursor for a point in the window: a crosshair over the canvas.
@@ -39,6 +39,10 @@ public:
     void SetTool(immij::Tool t);
     void SetLayer(int layer);
     void Undo(bool redo);
+    /// Redraws everything after a command changed the document.
+    void Changed();
+    void RenameLayer(int layer);
+    void EditDuration();
 
     immij::Editor &Edits() { return *editor; }
 
@@ -56,6 +60,15 @@ private:
     immij::PixelPoint PixelAt(Point p) const;
     void Stroke(Point where, short modifiers);
     void SidebarClick(Point where, short modifiers);
+    Rect LayersPanel() const;
+    Rect Timeline() const;
+    void DrawLayers();
+    void DrawTimeline();
+    void DrawThumbnail(const Rect &r, int layer, int frame);
+    void LayersClick(Point where, UInt32 when);
+    void TimelineClick(Point where);
+    int LayerRowAt(Point where) const;
+    int FrameCellAt(Point where) const;
 
     static DocWindow *windows;
     DocWindow *next = nullptr;
@@ -72,4 +85,8 @@ private:
     bool playing = false;
     UInt32 nextTick = 0;
     const char *message = nullptr;
+    GWorldPtr thumb = nullptr;  // one thumbnail, drawn then copied to the window
+    int firstFrame = 0, firstRow = 0;  // the first frame and layer row shown
+    UInt32 lastClick = 0;
+    int lastRow = -1;
 };

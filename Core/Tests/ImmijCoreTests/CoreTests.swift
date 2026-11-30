@@ -1472,3 +1472,95 @@ func expectedRGBA(_ b: IndexedBitmap, _ p: Palette) -> [UInt8] {
         #expect(try Data(contentsOf: url) == text, "drawing.txt is out of date: run with IMMIJ_WRITE_FIXTURES=1")
     }
 }
+
+/// Layer and frame edits, for the classic C++ editor to replay: classic/Tests/fixtures/structure.txt
+/// gives the file's bytes (as a hash) after every step. Also macroman.txt, how each Mac OS Roman
+/// byte reads as Unicode. IMMIJ_WRITE_FIXTURES=1 writes them; otherwise this checks they're current.
+@Suite struct StructureFixtures {
+    static func macRoman() -> String {
+        (0...255).map { b in IMJ.string(macRoman: [UInt8(b)]).utf8.map { String(format: "%02x", $0) }.joined() }.joined(separator: "\n") + "\n"
+    }
+
+    static func structure() -> String {
+        var r = DrawingFixtures.RNG(state: 1997)
+        var out = ["# file op args... = fnv of the .imj after the op; see TestEditor.cpp"]
+        let t = IMJTests(), s = t.samples()
+        let names = ["Sky", "Ünder", "Back ground", "Ink & Paint", "Café", "Layer 2", "Œuvre", String(repeating: "x", count: 252)]
+        for (file, start) in [("sample", s[1]), ("unicode", s[3]), ("tiles", s[4])] {
+            var sprite = start, layer = sprite.layers.count - 1, frame = 0
+            out.append("file \(file)")
+            func hash() -> String { IMJFixtures.fnv([UInt8](IMJ.encode(sprite))) }
+            for _ in 0..<140 {
+                let n = sprite.layers.count
+                var line: String
+                switch r.next(13) {
+                case 0:
+                    let id = sprite.addLayer(above: sprite.layers[layer].id)
+                    line = "addlayer \(layer)"
+                    layer = sprite.layerIndex(id)!
+                case 1:
+                    line = "duplayer \(layer)"
+                    sprite.duplicateLayer(sprite.layers[layer].id)
+                    layer += 1
+                case 2:
+                    guard n > 1 else { continue }
+                    line = "deletelayer \(layer)"
+                    let next = layer > 0 ? layer - 1 : 0
+                    sprite.removeLayer(sprite.layers[layer].id)
+                    layer = next
+                case 3:
+                    guard layer > 0, !sprite.layers[layer - 1].isTiles, sprite.layers[(layer - 1)...layer].allSatisfy({ $0.isVisible && !$0.isLocked }) else { continue }
+                    line = "merge \(layer)"
+                    sprite.mergeDown(sprite.layers[layer].id)
+                    layer -= 1
+                case 4:
+                    let to = r.next(n)
+                    line = "movelayer \(layer) \(to)"
+                    sprite.moveLayer(sprite.layers[layer].id, to: to)
+                    layer = to
+                case 5:
+                    let i = r.next(n), visible = r.next(4) != 0, locked = r.next(3) == 0
+                    line = "flags \(i) \((visible ? 1 : 0) | (locked ? 2 : 0))"
+                    sprite.updateLayer(sprite.layers[i].id) { $0.isVisible = visible; $0.isLocked = locked }
+                case 6:
+                    let i = r.next(n), name = names[r.next(names.count)]
+                    line = "rename \(i) \(IMJ.macRoman(name).map { String(format: "%02x", $0) }.joined())"
+                    sprite.updateLayer(sprite.layers[i].id) { $0.name = name }
+                case 7, 8:
+                    let dup = r.next(2) == 1
+                    line = "addframe \(frame) \(dup ? 1 : 0)"
+                    frame = sprite.addFrame(after: frame, duplicating: dup)
+                case 9:
+                    guard sprite.frames.count > 1 else { continue }
+                    line = "deleteframe \(frame)"
+                    sprite.removeFrame(at: frame)
+                    frame = min(frame, sprite.frames.count - 1)
+                case 10:
+                    let to = r.next(sprite.frames.count)
+                    line = "moveframe \(frame) \(to)"
+                    sprite.moveFrame(from: frame, to: to)
+                    frame = to
+                case 11:
+                    let ms = [10, 17, 100, 125, 133, 250, 1000, 9999, 10000][r.next(9)]
+                    line = "duration \(frame) \(ms)"
+                    sprite.setDuration(ms, frame: frame)
+                default:
+                    guard r.next(3) == 0 else { continue }
+                    let ms = [16, 50, 120][r.next(3)]
+                    line = "durationall \(ms)"
+                    for i in sprite.frames.indices { sprite.setDuration(ms, frame: i) }
+                }
+                out.append("\(line) = \(hash())")
+            }
+        }
+        return out.joined(separator: "\n") + "\n"
+    }
+
+    @Test func structureFixturesAreCurrent() throws {
+        for (name, text) in [("structure.txt", Self.structure()), ("macroman.txt", Self.macRoman())] {
+            let url = IMJFixtures.folder.appending(path: name), data = Data(text.utf8)
+            if ProcessInfo.processInfo.environment["IMMIJ_WRITE_FIXTURES"] != nil { try data.write(to: url) }
+            #expect(try Data(contentsOf: url) == data, "\(name) is out of date: run with IMMIJ_WRITE_FIXTURES=1")
+        }
+    }
+}

@@ -7,11 +7,15 @@
 #include "Files.h"
 #include <string.h>
 
-enum { kMenuBar = 128, kAppleMenu = 128, kFileMenu = 129, kEditMenu = 130, kViewMenu = 131, kLayerMenu = 132 };
+enum { kMenuBar = 128, kAppleMenu = 128, kFileMenu = 129, kEditMenu = 130, kViewMenu = 131, kLayerMenu = 132, kFrameMenu = 133 };
 enum { kAboutItem = 1 };
 enum { kOpenItem = 1, kCloseItem = 2, kSaveItem = 4, kSaveAsItem = 5, kQuitItem = 7 };
 enum { kUndoItem = 1, kRedoItem = 2 };
-enum { kZoomInItem = 1, kZoomOutItem = 2, kPlayItem = 4, kPreviousItem = 5, kNextItem = 6 };
+enum { kZoomInItem = 1, kZoomOutItem = 2 };
+enum { kAddLayerItem = 1, kDuplicateLayerItem, kMergeDownItem, kDeleteLayerItem, kRenameLayerItem = 6, kHideLayerItem, kLockLayerItem,
+       kLayerListStart = 10 };
+enum { kAddFrameItem = 1, kDuplicateFrameItem, kDeleteFrameItem, kDurationItem = 5, kMoveLeftItem, kMoveRightItem, kPlayItem = 9,
+       kPreviousItem, kNextItem };
 enum { kAboutAlert = 128 };
 
 static bool gQuit;
@@ -38,8 +42,21 @@ static void SetItemText(short menu, short item, const char *prefix, const char *
 static void UpdateMenus() {
     DocWindow *d = DocWindow::Front();
     for (short item : {kCloseItem, kSaveItem, kSaveAsItem}) Enable(kFileMenu, item, d);
-    for (short item : {kZoomInItem, kZoomOutItem, kPlayItem, kPreviousItem, kNextItem}) Enable(kViewMenu, item, d);
-    SetMenuItemText(GetMenuHandle(kViewMenu), kPlayItem, d && d->IsPlaying() ? "\pStop" : "\pPlay");
+    for (short item : {kZoomInItem, kZoomOutItem}) Enable(kViewMenu, item, d);
+    Enable(kFrameMenu, 0, d);
+    Enable(kLayerMenu, 0, d);
+    if (d) {
+        immij::Editor &e = d->Edits();
+        Enable(kLayerMenu, kMergeDownItem, e.CanMergeDown());
+        Enable(kLayerMenu, kDeleteLayerItem, e.CanDeleteLayer());
+        const immij::Layer &l = e.doc.layers[e.layer];
+        SetMenuItemText(GetMenuHandle(kLayerMenu), kHideLayerItem, l.isVisible() ? "\pHide Layer" : "\pShow Layer");
+        SetMenuItemText(GetMenuHandle(kLayerMenu), kLockLayerItem, l.flags & immij::kLayerLocked ? "\pUnlock Layer" : "\pLock Layer");
+        Enable(kFrameMenu, kDeleteFrameItem, e.CanDeleteFrame());
+        Enable(kFrameMenu, kMoveLeftItem, e.frame > 0);
+        Enable(kFrameMenu, kMoveRightItem, e.frame < (int)e.doc.frames.size() - 1);
+        SetMenuItemText(GetMenuHandle(kFrameMenu), kPlayItem, d->IsPlaying() ? "\pStop" : "\pPlay");
+    }
 
     // Undo and Redo name what they'd do; the rest of Edit is for desk accessories for now.
     bool desk = !d && FrontWindow();
@@ -53,7 +70,7 @@ static void UpdateMenus() {
     // Counted here: Carbon's name for CountMItems isn't in Retro68's import library.
     static short layerItems = 0;
     MenuHandle layers = GetMenuHandle(kLayerMenu);
-    for (; layerItems > 0; layerItems--) DeleteMenuItem(layers, 1);
+    for (; layerItems > 0; layerItems--) DeleteMenuItem(layers, kLayerListStart);
     if (d) {
         const immij::Document &doc = d->Edits().doc;
         for (int i = (int)doc.layers.size() - 1; i >= 0; i--) {
@@ -61,7 +78,7 @@ static void UpdateMenus() {
             // Appended as a placeholder and then named, so characters in the name aren't
             // read as menu commands.
             AppendMenu(layers, "\px");
-            short item = ++layerItems;
+            short item = kLayerListStart + layerItems++;
             Str255 name;
             name[0] = (unsigned char)(l.name.empty() ? 0 : l.name.size());
             memcpy(name + 1, l.name.data(), name[0]);
@@ -73,7 +90,6 @@ static void UpdateMenus() {
             CheckMenuItem(layers, item, i == d->Edits().layer);
         }
     }
-    Enable(kLayerMenu, 0, d);
     DrawMenuBar();
 }
 
@@ -161,7 +177,7 @@ static void HandleMouse(const EventRecord &e) {
         BitMap screen;
         GetQDGlobalsScreenBits(&screen);
         Rect limits;
-        SetRect(&limits, 200, 100, screen.bounds.right, screen.bounds.bottom);
+        SetRect(&limits, 420, 300, screen.bounds.right, screen.bounds.bottom);
         long size = GrowWindow(window, e.where, &limits);
         if (size && d) {
             SizeWindow(window, (short)(size & 0xFFFF), (short)(size >> 16), true);
@@ -182,7 +198,7 @@ static void HandleMouse(const EventRecord &e) {
         break;
     case inContent:
         if (window != FrontWindow()) SelectWindow(window);
-        else if (d) d->Click(e.where, e.modifiers);
+        else if (d) d->Click(e.where, e.modifiers, e.when);
         break;
     }
 }

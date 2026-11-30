@@ -239,7 +239,137 @@ static void TestHistoryLimit() {
     CHECK(!e.doc.layers[0].cels[0].pixels.empty(), "the oldest steps were dropped, so not back to blank");
 }
 
+static Bytes Hex(const std::string &h) {
+    Bytes b;
+    for (size_t i = 0; i + 1 < h.size(); i += 2) b.push_back((uint8_t)strtoul(h.substr(i, 2).c_str(), nullptr, 16));
+    return b;
+}
+
+/// Swift's layer and frame edits, replayed: the file must match after every one, and undoing
+/// them all must give back the original, byte for byte.
+static void TestStructureMatchesSwift() {
+    std::string text((const char *)Load("structure.txt").data(), Load("structure.txt").size());
+    size_t at = 0;
+    Editor *e = nullptr;
+    Bytes original;
+    std::string name;
+    int steps = 0;
+    auto finish = [&]() {
+        if (!e) return;
+        Bytes edited = WriteIMJ(e->doc);
+        int undone = 0;
+        while (e->CanUndo()) e->Undo(), undone++;
+        CHECK(WriteIMJ(e->doc) == original, "%s: undoing %d steps doesn't restore the file", name.c_str(), undone);
+        while (e->CanRedo()) e->Redo();
+        CHECK(WriteIMJ(e->doc) == edited, "%s: redoing doesn't restore the edits", name.c_str());
+        delete e;
+    };
+    while (at < text.size()) {
+        size_t end = text.find('\n', at);
+        std::string line = text.substr(at, end - at);
+        at = end + 1;
+        if (line.empty() || line[0] == '#') continue;
+        char op[32] = "";
+        int a = 0, b = 0;
+        char word[600] = "";
+        sscanf(line.c_str(), "%31s", op);
+        if (!strcmp(op, "file")) {
+            finish();
+            name = line.substr(5);
+            e = new Editor(Fixture((name + ".imj").c_str()));
+            e->historyLimit = 64 << 20;
+            original = WriteIMJ(e->doc);
+            continue;
+        }
+        std::string want = line.substr(line.rfind("= ") + 2);
+        sscanf(line.c_str(), "%*s %d %d", &a, &b);
+        unsigned long before = e->changeCount;
+        if (!strcmp(op, "addlayer")) e->layer = a, e->AddLayer();
+        else if (!strcmp(op, "duplayer")) e->layer = a, e->DuplicateLayer();
+        else if (!strcmp(op, "deletelayer")) e->layer = a, e->DeleteLayer();
+        else if (!strcmp(op, "merge")) e->layer = a, e->MergeDown();
+        else if (!strcmp(op, "movelayer")) e->MoveLayer(a, b);
+        else if (!strcmp(op, "flags")) e->SetLayerFlags(a, (uint16_t)b);
+        else if (!strcmp(op, "rename")) sscanf(line.c_str(), "%*s %d %599s", &a, word), e->RenameLayer(a, Hex(word));
+        else if (!strcmp(op, "addframe")) e->frame = a, e->AddFrame(b);
+        else if (!strcmp(op, "deleteframe")) e->frame = a, e->DeleteFrame();
+        else if (!strcmp(op, "moveframe")) e->MoveFrame(a, b);
+        else if (!strcmp(op, "duration")) e->SetDuration(a, b);
+        else if (!strcmp(op, "durationall")) e->SetDurationForAll(a);
+        else CHECK(false, "unknown op %s", op);
+        (void)before;
+        Bytes file = WriteIMJ(e->doc);
+        CHECK(Fnv(file) == want, "%s: after `%s` the file differs from Swift's", name.c_str(), line.substr(0, line.rfind(" =")).c_str());
+        steps++;
+    }
+    finish();
+    CHECK(steps > 350, "only %d steps", steps);
+}
+
+/// Each command chooses the layer and frame the modern app would, and undo restores the choice.
+static void TestStructureSelection() {
+    Editor e(Blank(4, 4, 3, 3));
+    e.layer = 1, e.frame = 1;
+    e.AddLayer();
+    CHECK(e.layer == 2 && e.doc.layers.size() == 4 && e.doc.layers[2].name == Bytes({'L', 'a', 'y', 'e', 'r', ' ', '4'}), "add above, named Layer 4");
+    e.DuplicateLayer();
+    CHECK(e.layer == 3 && e.doc.layers[3].name.size() == 12, "duplicate above");
+    e.layer = 0;
+    e.DeleteLayer();
+    CHECK(e.layer == 0 && e.doc.layers.size() == 4, "deleting the bottom chooses the new bottom");
+    e.Undo();
+    CHECK(e.layer == 0 && e.doc.layers.size() == 5, "undo chooses the restored layer");
+    e.doc.layers[e.layer].flags |= kLayerLocked;
+    e.DuplicateLayer();
+    CHECK(!(e.doc.layers[e.layer].flags & kLayerLocked) && (e.doc.layers[e.layer - 1].flags & kLayerLocked), "a copy starts unlocked");
+    e.Undo();
+    e.doc.layers[e.layer].flags &= ~kLayerLocked;
+    e.AddFrame(false);
+    CHECK(e.frame == 2 && e.doc.frames.size() == 4, "add frame after");
+    e.frame = 1;
+    e.DeleteFrame();
+    CHECK(e.frame == 1 && e.doc.frames.size() == 3, "deleting a middle frame keeps its place");
+    e.Undo();
+    e.frame = 2;
+    e.frame = 3;
+    e.DeleteFrame();
+    CHECK(e.frame == 2, "deleting the last frame chooses the one before");
+    e.MoveFrame(2, 0);
+    CHECK(e.frame == 0, "a moved frame stays chosen");
+    e.SetDuration(0, 3);
+    CHECK(e.doc.frames[0].ms == 10 && e.doc.frames[0].ticks == 1, "durations are at least 10 ms");
+    e.RenameLayer(0, Bytes());
+    CHECK(strcmp(e.UndoName(), "Frame Duration") == 0, "an empty name is refused");
+    e.layer = 1;
+    e.doc.layers[0].flags |= kLayerLocked;
+    CHECK(!e.CanMergeDown(), "can't merge into a locked layer");
+}
+
+/// Thumbnails read single pixels; they must agree with flattening, for every fixture.
+static void TestPixelAt() {
+    for (const char *name : {"sample.imj", "tiles.imj", "picture.imj", "unicode.imj"}) {
+        Document d = Fixture(name);
+        Bytes flat((size_t)d.width * d.height), one((size_t)d.width * d.height);
+        bool same = true;
+        for (int f = 0; f < (int)d.frames.size(); f++) {
+            d.Flatten(f, flat.data());
+            for (int y = 0; y < d.height; y++)
+                for (int x = 0; x < d.width; x++) same = same && d.PixelAt(-1, f, x, y) == flat[(size_t)y * d.width + x];
+            for (int l = 0; l < (int)d.layers.size(); l++) {
+                memset(one.data(), 0, one.size());
+                d.DrawLayer(l, f, one.data(), 0, 0, d.width, d.height);
+                for (int y = 0; y < d.height; y++)
+                    for (int x = 0; x < d.width; x++) same = same && d.PixelAt(l, f, x, y) == one[(size_t)y * d.width + x];
+            }
+        }
+        CHECK(same, "%s: PixelAt disagrees with Flatten", name);
+    }
+}
+
 void RunEditorTests() {
+    TestPixelAt();
+    TestStructureMatchesSwift();
+    TestStructureSelection();
     TestStrokesMatchTheWholeStrokeRule();
     TestUndoRestoresExactly();
     TestRules();

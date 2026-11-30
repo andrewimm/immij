@@ -145,6 +145,46 @@ def click(x, y, modifiers=()):
     button(False)
     time.sleep(0.3)
 
+def fingerprint():
+    img = screen()
+    return hash(b''.join(img[2][y] for y in range(30, img[1] - 30, 4)))
+
+def settle(before, timeout=30):
+    """Waits for the screen to change from `before`, then to hold still for a second."""
+    end = time.time() + timeout
+    while time.time() < end and fingerprint() == before:
+        time.sleep(0.4)
+    last, still = fingerprint(), time.time()
+    while time.time() < end and time.time() - still < 1.0:
+        time.sleep(0.3)
+        now = fingerprint()
+        if now != last:
+            last, still = now, time.time()
+    return last
+
+def key(name):
+    monitor('sendkey ' + name)
+    time.sleep(0.15)
+
+def type_text(text):
+    for c in text:
+        key('spc' if c == ' ' else c)
+
+def open_sample(prefix, path=('sam',), dialog_open=False):
+    """File > Open, through the folders in `path` (by the first letters of their names), and the
+    file starting with `prefix`, waiting for each step on screen. Standard File starts in the
+    app's folder; Navigation Services, under Carbon, on the Desktop: pass ('imm', 'sam')."""
+    if not dialog_open:
+        before = fingerprint()
+        key('meta_l-o')
+        settle(before)
+    for word in tuple(path) + (prefix,):
+        type_text(word)
+        time.sleep(0.8)
+        before = fingerprint()
+        key('ret')
+        settle(before)
+
 if __name__ == '__main__':
     img = screen()
     print(find_arrow(img))

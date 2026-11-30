@@ -1,4 +1,5 @@
 #include "IMJ.h"
+#include "MacRoman.h"
 #include <string.h>
 
 namespace immij {
@@ -254,6 +255,9 @@ IMJResult ReadIMJ(const uint8_t *data, size_t length, Document &out, uint32_t me
             }
         }
 
+        // Names in Unicode: as a newer Immij reads the Mac OS Roman ones, unless UNAM has better.
+        out.paletteUnicodeName = UTF8FromMacRoman(out.paletteName);
+        for (Layer &l : out.layers) l.unicodeName = UTF8FromMacRoman(l.name);
         n = only("UNAM", &unam);
         if (n > 1) DAMAGED("more than one UNAM chunk");
         if (n) {
@@ -263,7 +267,6 @@ IMJResult ReadIMJ(const uint8_t *data, size_t length, Document &out, uint32_t me
             std::vector<Bytes> names(layerCount);
             for (Bytes &name : names) name = unam.utf8();
             if (unam.ok && unam.remaining() == 0) {
-                out.hasUnicodeNames = true;
                 out.paletteUnicodeName = paletteName;
                 for (unsigned i = 0; i < layerCount; i++) out.layers[i].unicodeName = names[i];
             }
@@ -442,7 +445,10 @@ Bytes WriteIMJ(const Document &doc) {
         }
     }
 
-    if (doc.hasUnicodeNames) {
+    // Only when Mac OS Roman loses something, so plain files stay plain.
+    bool unicode = doc.paletteUnicodeName != UTF8FromMacRoman(doc.paletteName);
+    for (const Layer &l : doc.layers) unicode = unicode || l.unicodeName != UTF8FromMacRoman(l.name);
+    if (unicode) {
         c = w.Begin("UNAM");
         w.utf8(doc.paletteUnicodeName);
         for (const Layer &l : doc.layers) w.utf8(l.unicodeName);

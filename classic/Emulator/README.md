@@ -27,4 +27,9 @@ installer or a disk with Mac OS on it.
 - `vm.py` drives the mouse. It finds the pointer in screenshots (the arrow by its Inside
   Macintosh shape, the crosshair by the colors it inverts) and moves by a measured table, since
   Mac OS accelerates the mouse.
+  `open_sample` opens a sample by watching the screen at each step; under Carbon, Navigation
+  Services starts on the Desktop, so pass `('imm', 'sam')` as the path.
 - `drawtest.py` draws with every tool in an open Sprout window and checks each result.
+- `paneltest.py` uses the layers panel and the timeline: hiding, choosing, adding, renaming,
+  reordering and deleting layers; stepping, adding, duplicating, deleting, timing, reordering
+  and playing frames.

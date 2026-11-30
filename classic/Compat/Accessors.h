@@ -47,3 +47,11 @@ inline BitMap *GetQDGlobalsScreenBits(BitMap *out) {
 #ifndef zoomDocProc
 enum { zoomDocProc = 8 };
 #endif
+
+/// The double-click interval in ticks. GetDblTime is a function under Carbon; on classic it
+/// was always a read of a low-memory global, which Multiversal provides.
+#if TARGET_API_MAC_CARBON
+inline UInt32 DoubleClickTicks() { return GetDblTime(); }
+#else
+inline UInt32 DoubleClickTicks() { return LMGetDoubleTime(); }
+#endif

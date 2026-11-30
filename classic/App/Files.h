@@ -19,6 +19,10 @@ OSErr SaveWholeFile(const FSSpec &file, const immij::Bytes &data);
 /// presses `dontSave` if there is one.
 ModalFilterUPP AlertFilter(short cancel = 1, short dontSave = 0);
 
+/// Shows dialog `id`, whose item 4 is text to edit, starting with `text`. Item 1 accepts, item 2
+/// cancels; if `check` is given, item 6 is a checkbox for it. False if cancelled.
+bool AskText(short id, Str255 text, bool *check = nullptr);
+
 /// A stop alert with a problem and what to do about it.
 void ShowError(const char *problem, const char *advice);
 

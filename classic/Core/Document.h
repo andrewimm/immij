@@ -28,7 +28,7 @@ struct Cel {
 struct Layer {
     uint16_t flags = kLayerVisible;
     Bytes name;         // Mac OS Roman, at most 255 bytes
-    Bytes unicodeName;  // UTF-8 from a newer Immij, kept for it and cleared on a rename here
+    Bytes unicodeName;  // the name in UTF-8, as a newer Immij shows it
     std::vector<Cel> cels;  // one per frame
 
     bool isVisible() const { return flags & kLayerVisible; }
@@ -58,9 +58,8 @@ struct Chunk {
 struct Document {
     uint16_t width = 0, height = 0;
     bool isIndexZeroTransparent = true;
-    Bytes paletteName, paletteUnicodeName;
+    Bytes paletteName, paletteUnicodeName;  // Mac OS Roman, and UTF-8 as for layers
     std::vector<Color> colors;
-    bool hasUnicodeNames = false;
     std::vector<Layer> layers;
     std::vector<Frame> frames;
     Tileset tileset;
@@ -73,6 +72,10 @@ struct Document {
     /// The visible layers of a frame merged into `out`, width × height indices. Index 0 is
     /// see-through, so higher layers show only where they have color.
     void Flatten(int frame, uint8_t *out) const { Flatten(frame, out, 0, 0, width, height); }
+    /// One pixel of a layer, or of all visible layers (`layer` -1), for thumbnails.
+    uint8_t PixelAt(int layer, int frame, int x, int y) const;
+    /// Draws one layer's frame over `out`, where it has color, within the same bounds.
+    void DrawLayer(int layer, int frame, uint8_t *out, int left, int top, int right, int bottom) const;
     /// The same, for only the pixels from (left, top) up to (right, bottom); the rest of `out`
     /// is left alone.
     void Flatten(int frame, uint8_t *out, int left, int top, int right, int bottom) const;

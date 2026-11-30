@@ -57,6 +57,36 @@ ModalFilterUPP AlertFilter(short cancel, short dontSave) {
     return filter;
 }
 
+bool AskText(short id, Str255 text, bool *check) {
+    DialogPtr dialog = GetNewDialog(id, NULL, (WindowRef)-1);
+    if (!dialog) return false;
+    short type;
+    Handle item;
+    Rect box;
+    GetDialogItem(dialog, 4, &type, &item, &box);
+    SetDialogItemText(item, text);
+    SelectDialogItemText(dialog, 4, 0, 32767);
+    InitCursor();
+    short hit = 0;
+    for (;;) {
+        ModalDialog(AlertFilter(2), &hit);
+        if (hit == 1 || hit == 2) break;
+        if (hit == 6 && check) {
+            Handle box6;
+            GetDialogItem(dialog, 6, &type, &box6, &box);
+            SetControlValue((ControlHandle)box6, !GetControlValue((ControlHandle)box6));
+        }
+    }
+    GetDialogItemText(item, text);
+    if (check) {
+        Handle box6;
+        GetDialogItem(dialog, 6, &type, &box6, &box);
+        *check = GetControlValue((ControlHandle)box6);
+    }
+    DisposeDialog(dialog);
+    return hit == 1;
+}
+
 void ShowError(const char *problem, const char *advice) {
     Str255 a, b;
     SetPString(a, problem);

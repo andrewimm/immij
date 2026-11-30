@@ -8,6 +8,7 @@
 
 #include "../Core/IMJ.h"
 #include "Check.h"
+#include "../Core/MacRoman.h"
 
 using namespace immij;
 
@@ -137,7 +138,7 @@ static void TestCasesMatchSwift() {
         std::string got = r == kIMJOK ? Outcome(file) : kinds[r];
         CHECK(got == want, "case %s: C++ says %s (%s), Swift says %s", name.c_str(), got.c_str(), why ? why : "", want.c_str());
         // Names that don't fit the layers are ignored, so they aren't written back either.
-        if (name.rfind("names-", 0) == 0) CHECK(!d.hasUnicodeNames, "case %s keeps its names", name.c_str());
+        if (name.rfind("names-", 0) == 0) CHECK(r == kIMJOK && d.layers[1].unicodeName == UTF8FromMacRoman(d.layers[1].name), "case %s keeps its names", name.c_str());
         n++;
     }
     CHECK(n >= 50, "only %d cases", n);
@@ -221,22 +222,36 @@ static void TestMemoryLimit() {
     CHECK(ReadIMJ(file.data(), file.size(), d, 4096 * 3) == kIMJOK, "a cel exactly at the limit");
 }
 
-/// Edits here keep what a newer Immij needs: renaming drops only that layer's Unicode name.
+/// Edits here keep what a newer Immij needs: renaming replaces only that layer's Unicode name.
 static void TestEditsKeepNewerData() {
     Bytes file = Load("unicode.imj");
     Document d;
     ReadIMJ(file.data(), file.size(), d, kSwiftLimit);
-    CHECK(d.hasUnicodeNames && !d.layers[1].unicodeName.empty(), "has Unicode names");
-    d.layers[1].name.assign((const uint8_t *)"Renamed", (const uint8_t *)"Renamed" + 7);
-    d.layers[1].unicodeName.clear();
+    CHECK(d.paletteUnicodeName != UTF8FromMacRoman(d.paletteName), "a name Mac OS Roman can't hold");
+    Bytes renamed = {'R', 0x8E, 'n', 'a', 'm', 'e', 'd'};  // with é in Mac OS Roman
+    d.layers[1].name = renamed;
+    d.layers[1].unicodeName = UTF8FromMacRoman(renamed);
     d.frames[0].ticks = 30, d.frames[0].ms = MillisecondsFor(30);
     Bytes saved = WriteIMJ(d);
     Document back;
     CHECK(ReadIMJ(saved.data(), saved.size(), back, kSwiftLimit) == kIMJOK, "reads back");
-    CHECK(back.layers[1].name == d.layers[1].name && back.layers[1].unicodeName.empty(), "renamed");
-    CHECK(back.layers[0].unicodeName == d.layers[0].unicodeName && back.paletteUnicodeName == d.paletteUnicodeName, "others kept");
+    CHECK(back.layers[1].name == renamed && back.layers[1].unicodeName == Bytes({'R', 0xC3, 0xA9, 'n', 'a', 'm', 'e', 'd'}), "renamed");
+    CHECK(back.paletteUnicodeName == d.paletteUnicodeName && back.paletteUnicodeName != UTF8FromMacRoman(back.paletteName), "the palette keeps its Unicode name");
     CHECK(back.frames[0].ms == 500 && back.frames[1].ms == d.frames[1].ms, "timing");
     CHECK(back.extra.size() == 1 && memcmp(back.extra[0].id, "TRAC", 4) == 0, "tracing kept");
+}
+
+/// Mac OS Roman reads as Unicode exactly as the Swift core reads it.
+static void TestMacRoman() {
+    std::string text = Text(Load("macroman.txt"));
+    for (int b = 0; b < 256; b++) {
+        std::string want = text.substr(0, text.find('\n'));
+        text = text.substr(text.find('\n') + 1);
+        std::string got;
+        char hex[3];
+        for (uint8_t v : UTF8FromMacRoman(Bytes(1, (uint8_t)b))) snprintf(hex, sizeof hex, "%02x", v), got += hex;
+        CHECK(got == want, "byte %02x reads as %s, Swift says %s", b, got.c_str(), want.c_str());
+    }
 }
 
 /// Random damage to every fixture: refused or read, never a crash (the sanitizers watch).
@@ -288,6 +303,7 @@ int main(int argc, char **argv) {
     TestPackBits();
     TestMemoryLimit();
     TestEditsKeepNewerData();
+    TestMacRoman();
     TestHostileFiles();
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
