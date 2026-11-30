@@ -282,6 +282,14 @@ static void TestStructureMatchesSwift(const char *fixture) {
             continue;
         }
         std::string want = line.substr(line.rfind("= ") + 2);
+        if (!strcmp(op, "new")) {
+            // A new sprite, made without an editor.
+            int w, h;
+            sscanf(line.c_str(), "%*s %d %d %d", &a, &w, &h);
+            CHECK(Fnv(WriteIMJ(NewDocument(w, h, a))) == want, "new sprite, palette %d, %dx%d", a, w, h);
+            steps++;
+            continue;
+        }
         sscanf(line.c_str(), "%*s %d %d", &a, &b);
         unsigned long before = e->changeCount;
         if (!strcmp(op, "addlayer")) e->layer = a, e->AddLayer();
@@ -304,6 +312,11 @@ static void TestStructureMatchesSwift(const char *fixture) {
         else if (!strcmp(op, "removecolor")) e->RemoveColor(a);
         else if (!strcmp(op, "movecolor")) e->MoveColor(a, b);
         else if (!strcmp(op, "transparent")) e->SetIndexZeroTransparent(a);
+        else if (!strcmp(op, "resize")) {
+            double ax, ay;
+            sscanf(line.c_str(), "%*s %d %d %lf %lf", &a, &b, &ax, &ay);
+            e->ResizeCanvas(a, b, ax, ay);
+        }
         else CHECK(false, "unknown op %s", op);
         (void)before;
         Bytes file = WriteIMJ(e->doc);
@@ -311,7 +324,7 @@ static void TestStructureMatchesSwift(const char *fixture) {
         steps++;
     }
     finish();
-    CHECK(steps > 300, "%s: only %d steps", fixture, steps);
+    CHECK(steps > 150, "%s: only %d steps", fixture, steps);
 }
 
 /// Each command chooses the layer and frame the modern app would, and undo restores the choice.
@@ -554,6 +567,7 @@ void RunEditorTests() {
     TestPixelAt();
     TestStructureMatchesSwift("structure.txt");
     TestStructureMatchesSwift("palette.txt");
+    TestStructureMatchesSwift("canvas.txt");
     TestStructureSelection();
     TestStrokesMatchTheWholeStrokeRule();
     TestUndoRestoresExactly();

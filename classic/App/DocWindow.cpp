@@ -108,7 +108,7 @@ static int PaletteRows(int colors) { return (colors + kSwatchColumns - 1) / kSwa
 
 DocWindow *DocWindow::Open(const FSSpec &spec) {
     for (DocWindow *d = windows; d; d = d->next) {
-        if (SameFile(d->file, spec)) {
+        if (d->hasFile && SameFile(d->file, spec)) {
             SelectWindow(d->window);
             return d;
         }
@@ -140,8 +140,40 @@ DocWindow *DocWindow::Open(const FSSpec &spec) {
         ShowError(text, Advice(r));
         return nullptr;
     }
+    return Show(static_cast<Document &&>(doc), &spec, spec.name, text);
+}
+
+DocWindow *DocWindow::New() {
+    static int width = 32, height = 32, palette = 0;
+    if (!AskNewSprite(width, height, palette)) return nullptr;
+#if !TARGET_API_MAC_CARBON
+    // The flattened frame and the undo steps need room: a new sprite shouldn't start full.
+    if ((long)width * height > MaxBlock() / 3) {
+        ShowError("The sprite couldn't be created.", Advice(kIMJTooLarge));
+        return nullptr;
+    }
+#endif
+    // Untitled, then Untitled 2, 3 and so on, skipping names still in use.
+    Str255 title;
+    for (int n = 1;; n++) {
+        SetPString(title, "Untitled");
+        if (n > 1) AppendPString(title, " "), AppendNumber(title, n);
+        bool taken = false;
+        for (DocWindow *d = windows; d; d = d->next) taken = taken || (!d->hasFile && EqualString(d->file.name, title, false, true));
+        if (!taken) break;
+    }
+    return Show(NewDocument(width, height, palette), nullptr, title, "The sprite couldn't be created.");
+}
+
+DocWindow *DocWindow::Show(Document doc, const FSSpec *spec, ConstStr255Param title, const char *text) {
     DocWindow *d = new DocWindow;
-    d->file = spec;
+    if (spec) {
+        d->file = *spec;
+    } else {
+        memset(&d->file, 0, sizeof d->file);
+        memcpy(d->file.name, title, title[0] + 1 > 64 ? 64 : title[0] + 1);
+        d->hasFile = false;
+    }
     d->editor = new Editor(static_cast<Document &&>(doc));
     const Document &sprite = d->editor->doc;
     d->flat.resize((size_t)sprite.width * sprite.height);
@@ -176,7 +208,7 @@ DocWindow *DocWindow::Open(const FSSpec &spec) {
     if (height > maxHeight) height = maxHeight;
     Rect bounds;
     SetRect(&bounds, left, top, left + width, top + height);
-    d->window = NewCWindow(NULL, &bounds, spec.name, false, zoomDocProc, (WindowRef)-1, true, 0);
+    d->window = NewCWindow(NULL, &bounds, title, false, zoomDocProc, (WindowRef)-1, true, 0);
     if (!d->window) {
         delete d;
         ShowError(text, Advice(kIMJTooLarge));
@@ -475,6 +507,7 @@ void DocWindow::Changed() {
     if (view) DisposeGWorld(view), view = nullptr;
     if (thumb) DisposeGWorld(thumb), thumb = nullptr;
     MakeColorTable();
+    flat.resize((size_t)editor->doc.width * editor->doc.height);
     Layout();
     Reveal();
     SetFrame(editor->frame);
@@ -1431,6 +1464,20 @@ void DocWindow::RenameLayer(int l) {
     Changed();
 }
 
+void DocWindow::CanvasSize() {
+    int width = editor->doc.width, height = editor->doc.height, anchor = 0;
+    if (!AskCanvasSize(width, height, anchor)) return;
+#if !TARGET_API_MAC_CARBON
+    if ((long)width * height * 2 > MaxBlock()) {
+        ShowError("The canvas couldn't be resized.", Advice(kIMJTooLarge));
+        return;
+    }
+#endif
+    // The anchor grid is left, center, right across and top, center, bottom down.
+    editor->ResizeCanvas(width, height, (anchor % 3) * 0.5, (anchor / 3) * 0.5);
+    Changed();
+}
+
 void DocWindow::EditDuration() {
     Str255 text;
     NumToString(editor->doc.frames[editor->frame].ms, text);
@@ -1680,6 +1727,8 @@ bool DocWindow::Key(char c, short modifiers) {
 }
 
 bool DocWindow::Save(bool choosing) {
+    // A sprite that's never been saved has nowhere to go yet.
+    if (!hasFile) choosing = true;
     FSSpec target = file;
     // Mac OS X knows files by their extensions as well as their types, so names end in .imj
     // there. Classic Mac OS names stay as they are.
@@ -1698,6 +1747,7 @@ bool DocWindow::Save(bool choosing) {
     savedCount = editor->changeCount;
     if (choosing) {
         file = target;
+        hasFile = true;
         SetWTitle(window, file.name);
     }
     return true;

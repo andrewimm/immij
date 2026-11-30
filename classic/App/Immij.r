@@ -29,7 +29,7 @@ resource 'SIZE' (-1) {
     3 * 1024 * 1024
 };
 
-resource 'MBAR' (128) { { 128, 129, 130, 131, 132, 133, 134 } };
+resource 'MBAR' (128) { { 128, 129, 130, 131, 135, 132, 133, 134 } };
 
 resource 'MENU' (128) {
     128, textMenuProc, 0x7FFFFFFD, enabled, apple,
@@ -42,6 +42,7 @@ resource 'MENU' (128) {
 resource 'MENU' (129) {
     129, textMenuProc, allEnabled, enabled, "File",
     {
+        "New\0xC9", noIcon, "N", noMark, plain;
         "Open\0xC9", noIcon, "O", noMark, plain;
         "Close", noIcon, "W", noMark, plain;
         "-", noIcon, noKey, noMark, plain;
@@ -107,6 +108,13 @@ resource 'MENU' (133) {
         "Play", noIcon, noKey, noMark, plain;
         "Previous Frame", noIcon, noKey, noMark, plain;
         "Next Frame", noIcon, noKey, noMark, plain
+    }
+};
+
+resource 'MENU' (135) {
+    135, textMenuProc, allEnabled, enabled, "Sprite",
+    {
+        "Canvas Size\0xC9", noIcon, noKey, noMark, plain
     }
 };
 
@@ -216,4 +224,52 @@ resource 'FREF' (129) { 'IMJd', 1, "" };
 resource 'vers' (1) {
     0x01, 0x00, release, 0x00, verUS, "1.0",
     "1.0, \0xA9 Immij. A pixel art editor for classic Mac OS."
+};
+
+/* A new sprite: items 4 and 6 are its size, 9 to 11 its palette. */
+resource 'DLOG' (133, "New Sprite") {
+    {80, 80, 236, 380}, movableDBoxProc, visible, noGoAway, 0, 133, "New Sprite", alertPositionMainScreen
+};
+
+resource 'DITL' (133, "New Sprite") {
+    {
+        {122, 210, 142, 280}, Button { enabled, "Create" },
+        {122, 126, 142, 196}, Button { enabled, "Cancel" },
+        {16, 14, 32, 70}, StaticText { disabled, "Width:" },
+        {16, 76, 32, 126}, EditText { enabled, "32" },
+        {42, 14, 58, 70}, StaticText { disabled, "Height:" },
+        {42, 76, 58, 126}, EditText { enabled, "32" },
+        {29, 136, 45, 290}, StaticText { disabled, "pixels, 1 to 4096" },
+        {72, 14, 88, 70}, StaticText { disabled, "Palette:" },
+        {70, 76, 88, 200}, RadioButton { enabled, "Immij 24" },
+        {88, 76, 106, 200}, RadioButton { enabled, "Game Boy" },
+        {70, 190, 88, 290}, RadioButton { enabled, "Grayscale 16" }
+    }
+};
+
+/* Canvas Size: items 4 and 6 are the size, 8 to 16 the anchor, left to right, top to bottom. */
+resource 'DLOG' (134, "Canvas Size") {
+    {80, 80, 260, 380}, movableDBoxProc, visible, noGoAway, 0, 134, "Canvas Size", alertPositionMainScreen
+};
+
+resource 'DITL' (134, "Canvas Size") {
+    {
+        {146, 210, 166, 280}, Button { enabled, "Resize" },
+        {146, 126, 166, 196}, Button { enabled, "Cancel" },
+        {16, 14, 32, 70}, StaticText { disabled, "Width:" },
+        {16, 76, 32, 126}, EditText { enabled, "" },
+        {42, 14, 58, 70}, StaticText { disabled, "Height:" },
+        {42, 76, 58, 126}, EditText { enabled, "" },
+        {16, 150, 32, 210}, StaticText { disabled, "Anchor:" },
+        {16, 214, 34, 232}, RadioButton { enabled, "" },
+        {16, 236, 34, 254}, RadioButton { enabled, "" },
+        {16, 258, 34, 276}, RadioButton { enabled, "" },
+        {38, 214, 56, 232}, RadioButton { enabled, "" },
+        {38, 236, 56, 254}, RadioButton { enabled, "" },
+        {38, 258, 56, 276}, RadioButton { enabled, "" },
+        {60, 214, 78, 232}, RadioButton { enabled, "" },
+        {60, 236, 78, 254}, RadioButton { enabled, "" },
+        {60, 258, 78, 276}, RadioButton { enabled, "" },
+        {90, 14, 134, 286}, StaticText { disabled, "Art outside the new size is cropped, on every layer and frame." }
+    }
 };

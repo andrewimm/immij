@@ -1,5 +1,6 @@
 #include "Editor.h"
 #include <string.h>
+#include <utility>
 #include "MacRoman.h"
 
 namespace immij {
@@ -389,6 +390,9 @@ size_t Op::Size() const {
         for (const immij::Bytes &t : tiles[i]) n += t.size();
     for (const Cel &c : layer.cels) n += c.pixels.size() + c.cells.size() * 2;
     for (const Cel &c : column) n += c.pixels.size() + c.cells.size() * 2;
+    for (const Document &d : other)
+        for (const Layer &l : d.layers)
+            for (const Cel &c : l.cels) n += c.pixels.size() + c.cells.size() * 2;
     return n;
 }
 
@@ -496,6 +500,12 @@ void Editor::Apply(Op &op, bool forward) {
         break;
     case Op::kTiles:
         doc.tileset.tiles = op.tiles[forward ? 1 : 0];
+        break;
+    case Op::kDocument:
+        // Its own inverse: whichever document is out is swapped back in.
+        std::swap(doc, op.other[0]);
+        lifted.valid = false;
+        DropInvisibleSelection();
         break;
     }
 }
@@ -777,6 +787,16 @@ void Editor::SetIndexZeroTransparent(bool on) {
 static Frame FrameFor(int ms) {
     ms = ms < 10 ? 10 : ms > 10000 ? 10000 : ms;
     return {TicksFor(ms), (uint16_t)ms};
+}
+
+void Editor::ResizeCanvas(int width, int height, double anchorX, double anchorY) {
+    if (width < 1 || height < 1 || width > 4096 || height > 4096 || (width == doc.width && height == doc.height && anchorX == 0 && anchorY == 0))
+        return;
+    Op op;
+    op.kind = Op::kDocument;
+    op.other.push_back(Resized(doc, width, height, anchorX, anchorY));
+    std::vector<Op> ops(1, static_cast<Op &&>(op));
+    Do("Canvas Size", static_cast<std::vector<Op> &&>(ops), layer, frame);
 }
 
 void Editor::SetDuration(int f, int ms) {

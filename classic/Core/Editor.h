@@ -11,7 +11,7 @@ enum Tool { kPencil, kEraser, kFill, kEyedropper, kLine, kRectangle, kEllipse, k
 
 /// One reversible piece of a step.
 struct Op {
-    enum Kind { kPixels, kInsertLayer, kRemoveLayer, kMoveLayer, kLayerInfo, kInsertFrame, kRemoveFrame, kMoveFrame, kDuration, kColors, kTiles } kind;
+    enum Kind { kPixels, kInsertLayer, kRemoveLayer, kMoveLayer, kLayerInfo, kInsertFrame, kRemoveFrame, kMoveFrame, kDuration, kColors, kTiles, kDocument } kind;
     int a = 0, b = 0;      // layer or frame indices; for moves, from and to
     PixelRect rect;        // kPixels, in cel `a` of frame `b`
     Bytes before, after;   // kPixels
@@ -22,6 +22,7 @@ struct Op {
     std::vector<Color> colors[2];  // kColors before and after, with index 0's transparency
     bool transparent[2] = {true, true};
     std::vector<immij::Bytes> tiles[2];  // kTiles before and after
+    std::vector<Document> other;  // kDocument: the whole other document, swapped in and out
     size_t Size() const;
 };
 
@@ -78,6 +79,9 @@ public:
     void SetLayerFlags(int layer, uint16_t flags);
     /// A Mac OS Roman name, at most 255 bytes.
     void RenameLayer(int layer, const Bytes &name);
+
+    /// Canvas Size: the art stays at the anchor (0, 0.5 or 1 each way). Sizes are 1 to 4096.
+    void ResizeCanvas(int width, int height, double anchorX, double anchorY);
 
     // Frames.
     void AddFrame(bool duplicating);

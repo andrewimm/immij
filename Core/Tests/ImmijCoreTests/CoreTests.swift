@@ -1616,8 +1616,32 @@ func expectedRGBA(_ b: IndexedBitmap, _ p: Palette) -> [UInt8] {
         return out.joined(separator: "\n") + "\n"
     }
 
+    /// New sprites, as File > New makes them, and canvas resizes: the tracing moves with the art,
+    /// and with tiles everything shifts by whole tiles.
+    static func canvas() -> String {
+        var out = ["# new <palette> <w> <h> = fnv of the .imj; or file, then resize w h anchorX anchorY = fnv"]
+        for (i, p) in Palette.builtIns.enumerated() {
+            for (w, h) in [(1, 1), (32, 32), (160, 144), (4096, 7)] {
+                out.append("new \(i) \(w) \(h) = \(IMJFixtures.fnv([UInt8](IMJ.encode(Sprite(size: PixelSize(w, h), palette: p)))))")
+            }
+        }
+        var r = DrawingFixtures.RNG(state: 2024)
+        let s = IMJTests().samples()
+        let anchors = [0.0, 0.5, 1.0]
+        for (file, start) in [("sample", s[1]), ("tiles", s[4]), ("unicode", s[3]), ("picture", s[6])] {
+            var sprite = start
+            out.append("file \(file)")
+            for _ in 0..<40 {
+                let w = r.range(1, 80), h = r.range(1, 80), ax = anchors[r.next(3)], ay = anchors[r.next(3)]
+                sprite.resizeCanvas(to: PixelSize(w, h), anchorX: ax, anchorY: ay)
+                out.append("resize \(w) \(h) \(ax) \(ay) = \(IMJFixtures.fnv([UInt8](IMJ.encode(sprite))))")
+            }
+        }
+        return out.joined(separator: "\n") + "\n"
+    }
+
     @Test func structureFixturesAreCurrent() throws {
-        for (name, text) in [("structure.txt", Self.structure()), ("macroman.txt", Self.macRoman()), ("palette.txt", Self.palette())] {
+        for (name, text) in [("structure.txt", Self.structure()), ("macroman.txt", Self.macRoman()), ("palette.txt", Self.palette()), ("canvas.txt", Self.canvas())] {
             let url = IMJFixtures.folder.appending(path: name), data = Data(text.utf8)
             if ProcessInfo.processInfo.environment["IMMIJ_WRITE_FIXTURES"] != nil { try data.write(to: url) }
             #expect(try Data(contentsOf: url) == data, "\(name) is out of date: run with IMMIJ_WRITE_FIXTURES=1")

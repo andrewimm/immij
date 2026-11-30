@@ -87,6 +87,86 @@ bool AskText(short id, Str255 text, bool *check) {
     return hit == 1;
 }
 
+static void SetItemNumber(DialogPtr dialog, short item, long n) {
+    short type;
+    Handle h;
+    Rect box;
+    GetDialogItem(dialog, item, &type, &h, &box);
+    Str255 text;
+    NumToString(n, text);
+    SetDialogItemText(h, text);
+}
+
+/// A whole number from an edit field, or -1 if it isn't one.
+static long ItemNumber(DialogPtr dialog, short item) {
+    short type;
+    Handle h;
+    Rect box;
+    GetDialogItem(dialog, item, &type, &h, &box);
+    Str255 text;
+    GetDialogItemText(h, text);
+    if (!text[0] || text[0] > 6) return -1;
+    for (int i = 1; i <= text[0]; i++)
+        if (text[i] < '0' || text[i] > '9') return -1;
+    long n;
+    StringToNum(text, &n);
+    return n;
+}
+
+/// One radio button of a group on, the rest off.
+static void ChooseRadio(DialogPtr dialog, short first, short count, short chosen) {
+    for (short i = 0; i < count; i++) {
+        short type;
+        Handle h;
+        Rect box;
+        GetDialogItem(dialog, first + i, &type, &h, &box);
+        SetControlValue((ControlHandle)h, i == chosen);
+    }
+}
+
+/// Runs a size dialog until it's accepted with a valid size or cancelled.
+static bool RunSizeDialog(DialogPtr dialog, int &width, int &height, short radios, short radioCount, int &radio) {
+    SetItemNumber(dialog, 4, width);
+    SetItemNumber(dialog, 6, height);
+    SelectDialogItemText(dialog, 4, 0, 32767);
+    ChooseRadio(dialog, radios, radioCount, (short)radio);
+    InitCursor();
+    for (;;) {
+        short hit = 0;
+        ModalDialog(AlertFilter(2), &hit);
+        if (hit == 2) return false;
+        if (hit >= radios && hit < radios + radioCount) {
+            radio = hit - radios;
+            ChooseRadio(dialog, radios, radioCount, (short)radio);
+        }
+        if (hit != 1) continue;
+        long w = ItemNumber(dialog, 4), h = ItemNumber(dialog, 6);
+        if (w >= 1 && w <= 4096 && h >= 1 && h <= 4096) {
+            width = (int)w, height = (int)h;
+            return true;
+        }
+        // Not a size: point at the field that's wrong.
+        SysBeep(10);
+        SelectDialogItemText(dialog, w >= 1 && w <= 4096 ? 6 : 4, 0, 32767);
+    }
+}
+
+bool AskNewSprite(int &width, int &height, int &palette) {
+    DialogPtr dialog = GetNewDialog(133, NULL, (WindowRef)-1);
+    if (!dialog) return false;
+    bool ok = RunSizeDialog(dialog, width, height, 9, 3, palette);
+    DisposeDialog(dialog);
+    return ok;
+}
+
+bool AskCanvasSize(int &width, int &height, int &anchor) {
+    DialogPtr dialog = GetNewDialog(134, NULL, (WindowRef)-1);
+    if (!dialog) return false;
+    bool ok = RunSizeDialog(dialog, width, height, 8, 9, anchor);
+    DisposeDialog(dialog);
+    return ok;
+}
+
 void ShowError(const char *problem, const char *advice) {
     Str255 a, b;
     SetPString(a, problem);

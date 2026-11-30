@@ -117,20 +117,28 @@ vm.goto(*w.swatch(5))
 vm.button(True); vm.button(False); time.sleep(0.05); vm.button(True); vm.button(False)
 time.sleep(2)
 shot('colorpicker')
-keys('esc')
+# Mac OS 9's Color Picker ignores Escape: click its Cancel button.
+vm.click(450, 344)
 away(w)
 
 # The Palette menu: Index 0 Is Transparent, off and back.
-canvas_corner = (w.frame[0] + 20, w.frame[1] + 20)
-vm.drag([(283, 9), (283, 30), (300, 81)])
+# A see-through pixel of the sprite itself, found where the grey desk ends.
+img = vm.screen()
+cx = w.frame[0] + 1
+while vm.pixel(img, cx, w.t + 150) == (184, 184, 184): cx += 1
+cy = w.t + 1
+while vm.pixel(img, cx + 2, cy) == (184, 184, 184): cy += 1
+see_through = (cx + 8 + 4, cy + 8 + 4)  # sprite pixel (1, 1), empty in Sprout's frame 1
+check('the corner starts see-through', vm.pixel(img, *see_through) in ((255, 255, 255), (204, 204, 204)))
+vm.drag([(333, 9), (333, 20), (353, 81)])
 away(w)
 img = vm.screen()
-check('turning off transparency shows color 0', vm.pixel(img, *canvas_corner) == vm.pixel(img, *w.swatch(0)), '%s vs %s' % (vm.pixel(img, *canvas_corner), vm.pixel(img, *w.swatch(0))))
+check('turning off transparency shows color 0', vm.pixel(img, *see_through) == (0, 0, 0), str(vm.pixel(img, *see_through)))
 shot('opaque')
 keys('meta_l-z')
-check('undo brings the checkerboard back', vm.pixel(vm.screen(), *canvas_corner) in ((255, 255, 255), (204, 204, 204)))
-vm.drag([(283, 9), (283, 30), (300, 27)])
+check('undo brings the checkerboard back', vm.pixel(vm.screen(), *see_through) in ((255, 255, 255), (204, 204, 204)))
+vm.drag([(333, 9), (333, 20), (353, 27)])
 time.sleep(1.5)
 shot('editcolor')
-keys('esc')
+vm.click(450, 344)
 print('%d of %d passed' % (sum(results), len(results)))

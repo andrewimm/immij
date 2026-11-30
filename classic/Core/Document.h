@@ -81,4 +81,16 @@ struct Document {
     void Flatten(int frame, uint8_t *out, int left, int top, int right, int bottom) const;
 };
 
+/// The palettes a new sprite can start with, as in the modern app: Immij 24, Game Boy and
+/// Grayscale 16.
+int BuiltInPaletteCount();
+const char *BuiltInPaletteName(int palette);
+
+/// A new sprite, as File > New makes one: one layer and one frame of 100 ms, index 0 see-through.
+Document NewDocument(int width, int height, int palette);
+
+/// The same sprite on a canvas of a new size. `anchorX` and `anchorY` are 0, 0.5 or 1: where
+/// the art stays. With tiles, everything moves by whole tiles so layers stay on the grid.
+Document Resized(const Document &doc, int width, int height, double anchorX, double anchorY);
+
 }  // namespace immij

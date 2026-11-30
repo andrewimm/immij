@@ -7,9 +7,11 @@
 #include "Files.h"
 #include <string.h>
 
-enum { kMenuBar = 128, kAppleMenu = 128, kFileMenu = 129, kEditMenu = 130, kViewMenu = 131, kLayerMenu = 132, kFrameMenu = 133, kPaletteMenu = 134 };
+enum { kMenuBar = 128, kAppleMenu = 128, kFileMenu = 129, kEditMenu = 130, kViewMenu = 131, kLayerMenu = 132, kFrameMenu = 133, kPaletteMenu = 134,
+       kSpriteMenu = 135 };
 enum { kAboutItem = 1 };
-enum { kOpenItem = 1, kCloseItem = 2, kSaveItem = 4, kSaveAsItem = 5, kQuitItem = 7 };
+enum { kNewItem = 1, kOpenItem = 2, kCloseItem = 3, kSaveItem = 5, kSaveAsItem = 6, kQuitItem = 8 };
+enum { kCanvasSizeItem = 1 };
 enum { kUndoItem = 1, kRedoItem = 2, kClearItem = 7, kSelectAllItem = 9, kDeselectItem = 10 };
 enum { kZoomInItem = 1, kZoomOutItem = 2 };
 enum { kAddLayerItem = 1, kDuplicateLayerItem, kMergeDownItem, kDeleteLayerItem, kRenameLayerItem = 6, kHideLayerItem, kLockLayerItem,
@@ -47,6 +49,7 @@ static void UpdateMenus() {
     Enable(kFrameMenu, 0, d);
     Enable(kLayerMenu, 0, d);
     Enable(kPaletteMenu, 0, d);
+    Enable(kSpriteMenu, 0, d);
     if (d) {
         immij::Editor &e = d->Edits();
         Enable(kPaletteMenu, kAddColorItem, e.doc.colors.size() < 256);
@@ -132,7 +135,8 @@ static void DoMenu(long choice) {
         }
         break;
     case kFileMenu:
-        if (item == kOpenItem) OpenFromDialog();
+        if (item == kNewItem) DocWindow::New(), UpdateMenus();
+        else if (item == kOpenItem) OpenFromDialog();
         else if (item == kCloseItem && d) d->Close(), UpdateMenus();
         else if (item == kSaveItem && d) d->Save(false);
         else if (item == kSaveAsItem && d) d->Save(true);
@@ -149,17 +153,59 @@ static void DoMenu(long choice) {
         else if (!d) SystemEdit(item == kUndoItem ? 0 : item - 2);
 #endif
         break;
-    case kLayerMenu:
-        if (d) d->SetLayer((int)d->Edits().doc.layers.size() - item);
-        break;
     case kViewMenu:
         if (!d) break;
         if (item == kZoomInItem) d->ZoomBy(1);
         else if (item == kZoomOutItem) d->ZoomBy(-1);
-        else if (item == kPlayItem) d->TogglePlaying();
+        break;
+    case kSpriteMenu:
+        if (d && item == kCanvasSizeItem) d->CanvasSize();
+        break;
+    case kLayerMenu: {
+        if (!d) break;
+        immij::Editor &e = d->Edits();
+        if (item >= kLayerListStart) d->SetLayer((int)e.doc.layers.size() - 1 - (item - kLayerListStart));
+        else if (item == kRenameLayerItem) d->RenameLayer(e.layer);
+        else {
+            if (item == kAddLayerItem) e.AddLayer();
+            else if (item == kDuplicateLayerItem) e.DuplicateLayer();
+            else if (item == kMergeDownItem) e.MergeDown();
+            else if (item == kDeleteLayerItem) e.DeleteLayer();
+            else if (item == kHideLayerItem) e.SetLayerFlags(e.layer, e.doc.layers[e.layer].flags ^ immij::kLayerVisible);
+            else if (item == kLockLayerItem) e.SetLayerFlags(e.layer, e.doc.layers[e.layer].flags ^ immij::kLayerLocked);
+            d->Changed();
+        }
+        break;
+    }
+    case kFrameMenu: {
+        if (!d) break;
+        immij::Editor &e = d->Edits();
+        if (item == kPlayItem) d->TogglePlaying();
         else if (item == kPreviousItem) d->Step(-1);
         else if (item == kNextItem) d->Step(1);
+        else if (item == kDurationItem) d->EditDuration();
+        else {
+            if (item == kAddFrameItem) e.AddFrame(false);
+            else if (item == kDuplicateFrameItem) e.AddFrame(true);
+            else if (item == kDeleteFrameItem) e.DeleteFrame();
+            else if (item == kMoveLeftItem) e.MoveFrame(e.frame, e.frame - 1);
+            else if (item == kMoveRightItem) e.MoveFrame(e.frame, e.frame + 1);
+            d->Changed();
+        }
         break;
+    }
+    case kPaletteMenu: {
+        if (!d) break;
+        immij::Editor &e = d->Edits();
+        if (item == kEditColorItem) d->EditColor(e.foreground);
+        else {
+            if (item == kAddColorItem) e.AddColor();
+            else if (item == kRemoveColorItem) e.RemoveColor(e.foreground);
+            else if (item == kTransparentItem) e.SetIndexZeroTransparent(!e.doc.isIndexZeroTransparent);
+            d->Changed();
+        }
+        break;
+    }
     }
     HiliteMenu(0);
 }

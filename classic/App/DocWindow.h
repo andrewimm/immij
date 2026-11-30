@@ -7,6 +7,8 @@ class DocWindow {
 public:
     /// Opens a file, or brings its window forward if it's already open. Explains any failure.
     static DocWindow *Open(const FSSpec &file);
+    /// File > New: asks for a size and palette, and opens an untitled window.
+    static DocWindow *New();
     static DocWindow *From(WindowRef w);
     /// Handles an update event for any of the app's windows, including while a dialog is up.
     static void Update(WindowRef w);
@@ -48,6 +50,8 @@ public:
     void Changed();
     void RenameLayer(int layer);
     void EditDuration();
+    /// Sprite > Canvas Size.
+    void CanvasSize();
     /// The system Color Picker, for one palette color.
     void EditColor(int index);
 
@@ -60,6 +64,8 @@ public:
 
 private:
     DocWindow() {}
+    /// A window for a document, from a file or (with no `spec`) new and untitled.
+    static DocWindow *Show(immij::Document doc, const FSSpec *spec, ConstStr255Param title, const char *problem);
     ~DocWindow();
     Rect CanvasArea() const;
     Rect CanvasRect() const;
@@ -122,7 +128,8 @@ private:
     WindowRef window = nullptr;
     immij::Editor *editor = nullptr;
     unsigned long savedCount = 0;
-    FSSpec file;
+    FSSpec file;          // for an untitled window, only its name is used
+    bool hasFile = true;  // false until an untitled sprite is first saved
     immij::Bytes flat;  // the current frame, flattened
     GWorldPtr view = nullptr;
     CTabHandle colors = nullptr;

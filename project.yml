@@ -48,6 +48,10 @@ targets:
             LSHandlerRank: Owner
             LSTypeIsPackage: true
             LSItemContentTypes: [dev.immij.sprite]
+          - CFBundleTypeName: Immij Classic Sprite
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSItemContentTypes: [dev.immij.imj]
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: dev.immij.sprite
             UTTypeDescription: Immij Sprite
@@ -56,6 +60,14 @@ targets:
               UTTypeIconBadgeName: DocumentBadge
               UTTypeIconText: IMMIJ
             UTTypeTagSpecification: { public.filename-extension: [immij] }
+          # The single-file format classic Mac OS reads and writes (docs/IMJ.md).
+          - UTTypeIdentifier: dev.immij.imj
+            UTTypeDescription: Immij Classic Sprite
+            UTTypeConformsTo: [public.data, public.content]
+            UTTypeIcons:
+              UTTypeIconBadgeName: DocumentBadge
+              UTTypeIconText: IMJ
+            UTTypeTagSpecification: { public.filename-extension: [imj], com.apple.ostype: [IMJd] }
     entitlements:
       path: App/Resources/Immij.entitlements
       properties:

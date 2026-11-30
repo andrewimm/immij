@@ -23,6 +23,12 @@ ModalFilterUPP AlertFilter(short cancel = 1, short dontSave = 0);
 /// cancels; if `check` is given, item 6 is a checkbox for it. False if cancelled.
 bool AskText(short id, Str255 text, bool *check = nullptr);
 
+/// File > New's dialog: the size and which built-in palette. False if cancelled.
+bool AskNewSprite(int &width, int &height, int &palette);
+/// Canvas Size's dialog, starting from the current size; the anchor is 0 to 8, left to right
+/// and top to bottom. False if cancelled.
+bool AskCanvasSize(int &width, int &height, int &anchor);
+
 /// A stop alert with a problem and what to do about it.
 void ShowError(const char *problem, const char *advice);
 

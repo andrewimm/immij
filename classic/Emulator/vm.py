@@ -121,6 +121,11 @@ def goto(x, y, tries=5):
     for _ in range(tries):
         at = find_pointer()
         if at is None:
+            # Pinned in a corner, part of it off screen: bring it into view and look again.
+            move(40, 40)
+            time.sleep(0.2)
+            at = find_pointer()
+        if at is None:
             return None
         if at == (x, y):
             return at

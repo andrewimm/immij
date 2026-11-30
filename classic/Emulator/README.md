@@ -51,6 +51,11 @@ and opens samples.
   index 0's transparency.
 - `shapetest.py` draws lines, rectangles and ellipses (with Shift held through QMP), and selects,
   moves, nudges and clears.
+- `menutest.py` uses a command from each menu through the menu bar: Layer, Frame, Palette, Edit
+  and Sprite.
+- `roundtrip.sh` makes a sprite in Immij on Mac OS 9 (`roundtrip.py`: New, draw, Canvas Size,
+  Save As), then copies it out of the emulator's disk, which macOS mounts read-only, to
+  `build/vm/Roundtrip.imj` for the Swift core to check.
 - `paneltest.py` uses the layers panel and the timeline: hiding, choosing, adding, renaming,
   reordering and deleting layers; stepping, adding, duplicating, deleting, timing, reordering
   and playing frames.

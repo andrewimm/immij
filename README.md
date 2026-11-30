@@ -72,7 +72,9 @@ a different palette by nearest color or by index, and keep favorites for new spr
 GIMP, JASC and hex palettes.
 
 **Files that outlive the app.** A document is a folder of ordinary indexed PNGs, a little JSON and
-some CSV, so your art is readable without Immij and diffs sensibly in git. It also autosaves,
+some CSV, so your art is readable without Immij and diffs sensibly in git. It also opens and
+saves `.imj`, the single-file format the classic Mac version below uses, so a sprite can travel
+between the two. It also autosaves,
 keeps versions, and Finder and Quick Look show sprites with hard pixel edges.
 
 <br clear="right">
