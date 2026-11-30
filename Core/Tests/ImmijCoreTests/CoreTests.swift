@@ -1900,6 +1900,15 @@ func expectedRGBA(_ b: IndexedBitmap, _ p: Palette) -> [UInt8] {
             out.append("gpl \(args) = \(hex(Array(PaletteText.gpl(p).utf8)))")
             out.append("hexlist \(args) = \(hex(Array(PaletteText.hexList(p).utf8)))")
         }
+        // Library files, as PaletteLibrary.save writes them, with names that need escaping.
+        let odd = ["a/b", "q\"uote", "back\\slash", "tab\there", "line\nbreak", "\u{0}\u{1}\u{1F}\u{7F}", "\r\u{8}\u{C}", "é🎨", "\u{2028}\u{2029}", "<&>", ""]
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        for i in 0..<40 {
+            let colors = (0..<(i == 0 ? 256 : r.range(1, 12))).map { _ in RGB(UInt8(r.next(256)), UInt8(r.next(256)), UInt8(r.next(256))) }
+            let p = Palette(name: i < odd.count ? odd[i] : pick(&r, names), colors: colors)
+            out.append("json \(hex(Array(p.name.utf8))) \(hex(colors.flatMap { [$0.r, $0.g, $0.b] })) = \(hex([UInt8](try! encoder.encode(p))))")
+        }
         for v in 0...0x2FFFF where !(0xD800...0xDFFF).contains(v) {
             let bytes = IMJ.macRoman(String(Unicode.Scalar(UInt32(v))!))
             if bytes != [0x3F] || v == 0x3F { out.append("roman \(String(format: "%04x", v)) = \(hex(bytes))") }

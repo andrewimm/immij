@@ -55,6 +55,8 @@ and opens samples.
   and Sprite.
 - `palettetest.py` replaces the palette with a built-in one, loads `:Palettes:Sunset.gpl` from
   the Immij disk, exports it to the Desktop and loads the export back, then undoes it all.
+- `librarytest.py` saves a palette to the library, replaces with it, starts a new sprite with it
+  from File > New's pop-up, and removes it.
 - `roundtrip.sh` makes a sprite in Immij on Mac OS 9 (`roundtrip.py`: New, draw, Canvas Size,
   Save As), then copies it out of the emulator's disk, which macOS mounts read-only, to
   `build/vm/Roundtrip.imj` for the Swift core to check.

@@ -156,11 +156,11 @@ processor back to everyone else. It comes in three flavors:
 | **Immij Carbon** | Mac OS 9 with CarbonLib, and Mac OS X, natively, in all its glossy, pinstriped Aqua glory |
 
 It draws (pencil, eraser, fill, eyedropper, with undo), edits the palette in Apple's own Color
-Picker, swaps in GIMP and JASC palettes from the web of today, and has layers, a timeline and
-playback. Documents are `.imj` files, a format designed as
-if Immij had shipped on a floppy in 1997 and has been quietly growing ever since. The tests make
-the classic app save files byte for byte the same as the modern Swift code does. The 68k build
-fits on a floppy with room left over for your screensaver.
+Picker, swaps in GIMP and JASC palettes from the web of today, keeps a library of favorites for
+new sprites, and has layers, a timeline and playback. Documents are `.imj` files, a format
+designed as if Immij had shipped on a floppy in 1997 and has been quietly growing ever since. The
+tests make the classic app save files byte for byte the same as the modern Swift code does. The
+68k build fits on a floppy with room left over for your screensaver.
 
 <p align="center">
   <img width="640" height="480" src=".github/classic-finder.png"

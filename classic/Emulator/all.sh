@@ -16,4 +16,8 @@ key meta_l-w pause meta_l-d pause pause
 run "()"; python3 -I "$E/shapetest.py" | grep -E "FAIL|passed" | sed 's/^/shapes and selection: /'
 key meta_l-w pause meta_l-d pause pause
 run "()"; python3 -I "$E/menutest.py" | grep -E "FAIL|passed" | sed 's/^/menus: /'
+key meta_l-w pause meta_l-d pause pause
 run "()"; python3 -I "$E/palettetest.py" | grep -E "FAIL|passed" | sed 's/^/palettes: /'
+key meta_l-w pause meta_l-d pause pause
+# The palette test left Open on the Desktop.
+run "('imm', 'sam')"; python3 -I "$E/librarytest.py" | grep -E "FAIL|passed" | sed 's/^/library: /'

@@ -4,6 +4,7 @@
 #include "../Core/IMJ.h"
 #include "../Core/MacRoman.h"
 #include <stdio.h>
+#include "Library.h"
 #include "Files.h"
 
 using namespace immij;
@@ -15,7 +16,7 @@ constexpr short kBrushTop = 138, kOptionTop = 160, kSwatch = 12, kSwatchColumns 
 // The layers panel on the right and the timeline along the bottom, as in the modern app.
 constexpr short kLayers = 160, kLayerRow = 24, kLayersTop = 24, kPanelButtons = 24, kThumb = 18;
 constexpr short kMinTimeline = 300, kTimeline = 96, kCell = 44, kCellThumb = 34, kControls = 26, kBar = 16;
-enum { kRenameDialog = 131, kDurationDialog = 132 };
+enum { kRenameDialog = 131, kDurationDialog = 132, kSaveToLibraryDialog = 136 };
 enum { kScrollBarProc = 16 };
 
 // Small buttons for the panels, 12 × 12.
@@ -148,6 +149,7 @@ DocWindow *DocWindow::Open(const FSSpec &spec) {
 DocWindow *DocWindow::New() {
     static int width = 32, height = 32, palette = 0;
     if (!AskNewSprite(width, height, palette)) return nullptr;
+    immij::Palette chosen = PaletteChoice(palette);
 #if !TARGET_API_MAC_CARBON
     // The flattened frame and the undo steps need room: a new sprite shouldn't start full.
     if ((long)width * height > MaxBlock() / 3) {
@@ -164,7 +166,7 @@ DocWindow *DocWindow::New() {
         for (DocWindow *d = windows; d; d = d->next) taken = taken || (!d->hasFile && EqualString(d->file.name, title, false, true));
         if (!taken) break;
     }
-    return Show(NewDocument(width, height, palette), nullptr, title, "The sprite couldn't be created.");
+    return Show(NewDocument(width, height, chosen), nullptr, title, "The sprite couldn't be created.");
 }
 
 DocWindow *DocWindow::Show(Document doc, const FSSpec *spec, ConstStr255Param title, const char *text) {
@@ -1773,6 +1775,35 @@ void DocWindow::ExportPalette(bool gpl) {
     OSErr err = SaveWholeFile(target, gpl ? PaletteGPL(p, newline) : PaletteHexList(p, newline), kTextType, kTextCreator);
     if (err)
         ShowError("The palette couldn't be exported.", err == dskFulErr ? "The disk is full." : err == wPrErr || err == vLckdErr ? "The disk is locked." : "Try saving it somewhere else.");
+}
+
+void DocWindow::SaveToLibrary() {
+    const Bytes &was = editor->doc.paletteName;
+    Str255 text;
+    text[0] = (unsigned char)was.size();
+    memcpy(text + 1, was.data(), was.size());
+    if (!AskText(kSaveToLibraryDialog, text)) return;
+    // Trimmed of spaces, tabs and non-breaking spaces, as the modern app trims.
+    unsigned char *start = text + 1, *end = text + 1 + text[0];
+    auto space = [](unsigned char c) { return c == ' ' || c == '\t' || c == 0xCA; };
+    while (start < end && space(*start)) start++;
+    while (end > start && space(end[-1])) end--;
+    if (start == end) return;
+    Bytes roman(start, end);
+    // A name left as it was keeps whatever Unicode it had beyond Mac OS Roman.
+    immij::Palette p = PaletteOf(editor->doc);
+    p.name = roman == was ? editor->doc.paletteUnicodeName : UTF8FromMacRoman(roman);
+    OSErr err = ::SaveToLibrary(p);
+    if (err) {
+        ShowError("The palette couldn't be saved to the library.", err == dskFulErr ? "The disk is full." : err == wPrErr || err == vLckdErr ? "The disk is locked." : "The library folder may be locked.");
+        return;
+    }
+    editor->RenamePalette(p.name);
+    Changed();
+    static char saved[300];
+    snprintf(saved, sizeof saved, "Saved \xD2%.*s\xD3 to the library", (int)roman.size(), (const char *)roman.data());
+    message = saved;
+    DrawCaption();
 }
 
 bool DocWindow::Key(char c, short modifiers) {

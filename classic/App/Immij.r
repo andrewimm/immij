@@ -128,6 +128,9 @@ resource 'MENU' (134) {
         "Replace With", noIcon, "\0x1B", "\0x88", plain;  /* the submenu, MENU 136 */
         "Load Palette\0xC9", noIcon, noKey, noMark, plain;
         "-", noIcon, noKey, noMark, plain;
+        "Save to Library\0xC9", noIcon, noKey, noMark, plain;
+        "Remove From Library", noIcon, "\0x1B", "\0x89", plain;  /* MENU 137 */
+        "-", noIcon, noKey, noMark, plain;
         "Export as GPL\0xC9", noIcon, noKey, noMark, plain;
         "Export as Hex\0xC9", noIcon, noKey, noMark, plain;
         "-", noIcon, noKey, noMark, plain;
@@ -135,11 +138,42 @@ resource 'MENU' (134) {
     }
 };
 
-/* Palette > Replace With: the built-in palettes, added when the app starts. */
+/* Palette > Replace With: the built-in palettes, then the library's; filled in by the app. */
 resource 'MENU' (136) {
     136, textMenuProc, allEnabled, enabled, "Replace With",
     {
     }
+};
+
+/* Palette > Remove From Library: the library's palettes. */
+resource 'MENU' (137) {
+    137, textMenuProc, allEnabled, enabled, "Remove From Library",
+    {
+    }
+};
+
+/* New Sprite's palette pop-up: the same choices as Replace With. */
+resource 'MENU' (138) {
+    138, textMenuProc, allEnabled, enabled, "Palette",
+    {
+    }
+};
+
+/* Apple's CNTL layout, which Retro68's Rez includes leave out. */
+type 'CNTL' {
+    rect;                     /* bounds */
+    integer;                  /* value */
+    byte invisible, visible;
+    fill byte;
+    integer;                  /* maximum */
+    integer;                  /* minimum */
+    integer;                  /* procID */
+    longint;                  /* refCon */
+    pstring;                  /* title */
+};
+
+resource 'CNTL' (133, "Palette Pop-up") {
+    {70, 72, 90, 290}, 0 /* title at the left */, visible, 0 /* title width */, 138 /* MENU */, 1008 /* popupMenuProc */, 0, ""
 };
 
 resource 'DITL' (128, "About") {
@@ -206,6 +240,20 @@ resource 'ALRT' (135, "Replace Palette") {
     alertPositionMainScreen
 };
 
+/* Palette > Save to Library: item 4 is the name. */
+resource 'DLOG' (136, "Save Palette to Library") {
+    {80, 80, 220, 424}, movableDBoxProc, visible, noGoAway, 0, 136, "Save Palette to Library", alertPositionMainScreen
+};
+resource 'DITL' (136, "Save Palette to Library") {
+    {
+        {108, 260, 128, 330}, Button { enabled, "Save" },
+        {108, 176, 128, 246}, Button { enabled, "Cancel" },
+        {16, 14, 32, 64}, StaticText { disabled, "Name:" },
+        {16, 70, 32, 330}, EditText { enabled, "" },
+        {44, 14, 96, 330}, StaticText { disabled, "Saved palettes are offered when you create a new sprite. Saving with an existing name replaces it." }
+    }
+};
+
 /* Asking for a layer's name: item 4 is the text. */
 resource 'DLOG' (131, "Rename Layer") {
     {80, 80, 176, 400}, movableDBoxProc, visible, noGoAway, 0, 131, "Rename Layer", alertPositionMainScreen
@@ -256,7 +304,7 @@ resource 'vers' (1) {
     "1.0, \0xA9 Immij. A pixel art editor for classic Mac OS."
 };
 
-/* A new sprite: items 4 and 6 are its size, 9 to 11 its palette. */
+/* A new sprite: items 4 and 6 are its size, 9 the palette pop-up. */
 resource 'DLOG' (133, "New Sprite") {
     {80, 80, 236, 380}, movableDBoxProc, visible, noGoAway, 0, 133, "New Sprite", alertPositionMainScreen
 };
@@ -271,9 +319,7 @@ resource 'DITL' (133, "New Sprite") {
         {42, 76, 58, 126}, EditText { enabled, "32" },
         {29, 136, 45, 290}, StaticText { disabled, "pixels, 1 to 4096" },
         {72, 14, 88, 70}, StaticText { disabled, "Palette:" },
-        {70, 76, 88, 200}, RadioButton { enabled, "Immij 24" },
-        {88, 76, 106, 200}, RadioButton { enabled, "Game Boy" },
-        {70, 190, 88, 290}, RadioButton { enabled, "Grayscale 16" }
+        {70, 72, 90, 290}, Control { enabled, 133 }
     }
 };
 

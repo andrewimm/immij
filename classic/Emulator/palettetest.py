@@ -74,7 +74,7 @@ away()
 check('Load Palette reads Sunset.gpl', matches(swatches(), SUNSET), str(swatches()))
 
 # Export as GPL... to the Desktop, then load the export over Game Boy.
-choose(item(8, 2))
+choose(item(11, 3))  # Export as GPL...
 vm.key('meta_l-d'); time.sleep(1.2)
 shot('export')
 vm.key('ret'); time.sleep(2)

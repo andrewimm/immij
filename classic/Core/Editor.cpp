@@ -775,6 +775,15 @@ void Editor::ReplacePalette(const Palette &p, bool matchColors) {
     if (background >= (int)doc.colors.size()) background = 0;
 }
 
+void Editor::RenamePalette(const Bytes &name) {
+    if (name == doc.paletteUnicodeName) return;
+    Op op = ColorsOp(doc, doc.colors, doc.isIndexZeroTransparent);
+    op.paletteUnicodeName[1] = name;
+    op.paletteName[1] = MacRomanFromUTF8(name);
+    std::vector<Op> ops(1, static_cast<Op &&>(op));
+    Do("Rename Palette", static_cast<std::vector<Op> &&>(ops), layer, frame);
+}
+
 void Editor::RemoveColor(int i) {
     if (!CanRemoveColor(i)) return;
     std::vector<Color> colors = doc.colors;

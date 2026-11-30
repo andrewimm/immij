@@ -1,3 +1,4 @@
+#include "Library.h"
 #include "Files.h"
 #include <string.h>
 #include "../Compat/Accessors.h"
@@ -152,9 +153,29 @@ static bool RunSizeDialog(DialogPtr dialog, int &width, int &height, short radio
 }
 
 bool AskNewSprite(int &width, int &height, int &palette) {
+    // The pop-up's menu, filled before the dialog makes the pop-up. It goes in the menu list,
+    // where a pop-up looks first: under Carbon, GetMenu makes a new, empty menu each time, so the
+    // pop-up would otherwise read the resource afresh.
+    static short items = 0;
+    static MenuHandle menu = nullptr;
+    if (!menu) menu = GetMenu(138), InsertMenu(menu, -1 /* hierMenu */);
+    RefreshLibrary();
+    FillPaletteMenu(menu, items, true);
+    if (palette >= PaletteChoiceCount()) palette = 0;
     DialogPtr dialog = GetNewDialog(133, NULL, (WindowRef)-1);
     if (!dialog) return false;
-    bool ok = RunSizeDialog(dialog, width, height, 9, 3, palette);
+    short type;
+    Handle popup;
+    Rect box;
+    GetDialogItem(dialog, 9, &type, &popup, &box);
+    SetControlMaximum((ControlHandle)popup, items);
+    SetControlValue((ControlHandle)popup, (short)(palette < immij::BuiltInPaletteCount() ? palette + 1 : palette + 2));
+    int none = 0;
+    bool ok = RunSizeDialog(dialog, width, height, 0, 0, none);
+    if (ok) {
+        int chosen = ChoiceForItem(GetControlValue((ControlHandle)popup), true);
+        palette = chosen < 0 ? 0 : chosen;
+    }
     DisposeDialog(dialog);
     return ok;
 }

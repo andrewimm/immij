@@ -5,10 +5,11 @@
 #include "../Compat/Accessors.h"
 #include "DocWindow.h"
 #include "Files.h"
+#include "Library.h"
 #include <string.h>
 
 enum { kMenuBar = 128, kAppleMenu = 128, kFileMenu = 129, kEditMenu = 130, kViewMenu = 131, kLayerMenu = 132, kFrameMenu = 133, kPaletteMenu = 134,
-       kSpriteMenu = 135, kReplaceMenu = 136 };
+       kSpriteMenu = 135, kReplaceMenu = 136, kRemoveFromLibraryMenu = 137 };
 enum { kAboutItem = 1 };
 enum { kNewItem = 1, kOpenItem = 2, kCloseItem = 3, kSaveItem = 5, kSaveAsItem = 6, kQuitItem = 8 };
 enum { kCanvasSizeItem = 1 };
@@ -16,8 +17,20 @@ enum { kUndoItem = 1, kRedoItem = 2, kClearItem = 7, kSelectAllItem = 9, kDesele
 enum { kZoomInItem = 1, kZoomOutItem = 2 };
 enum { kAddLayerItem = 1, kDuplicateLayerItem, kMergeDownItem, kDeleteLayerItem, kRenameLayerItem = 6, kHideLayerItem, kLockLayerItem,
        kLayerListStart = 10 };
-enum { kEditColorItem = 1, kAddColorItem, kRemoveColorItem, kReplaceItem = 5, kLoadPaletteItem, kExportGPLItem = 8, kExportHexItem,
-       kTransparentItem = 11 };
+enum { kEditColorItem = 1, kAddColorItem, kRemoveColorItem, kReplaceItem = 5, kLoadPaletteItem, kSaveToLibraryItem = 8,
+       kRemoveFromLibraryItem, kExportGPLItem = 11, kExportHexItem, kTransparentItem = 14 };
+
+/// Replace With and Remove From Library, refilled when the library's folder changes: the
+/// modern app, or another copy of this one, may have changed it.
+static void RefreshLibraryMenus() {
+    static short replaceItems = 0, removeItems = 0;
+    static unsigned filled = 0;
+    RefreshLibrary();
+    if (filled == LibraryGeneration()) return;
+    filled = LibraryGeneration();
+    FillPaletteMenu(GetMenuHandle(kReplaceMenu), replaceItems, true);
+    FillPaletteMenu(GetMenuHandle(kRemoveFromLibraryMenu), removeItems, false);
+}
 enum { kAddFrameItem = 1, kDuplicateFrameItem, kDeleteFrameItem, kDurationItem = 5, kMoveLeftItem, kMoveRightItem, kPlayItem = 9,
        kPreviousItem, kNextItem };
 enum { kAboutAlert = 128 };
@@ -45,6 +58,7 @@ static void SetItemText(short menu, short item, const char *prefix, const char *
 /// Menus reflect the front window just before they're shown.
 static void UpdateMenus() {
     DocWindow *d = DocWindow::Front();
+    RefreshLibraryMenus();
     for (short item : {kCloseItem, kSaveItem, kSaveAsItem}) Enable(kFileMenu, item, d);
     for (short item : {kZoomInItem, kZoomOutItem}) Enable(kViewMenu, item, d);
     Enable(kFrameMenu, 0, d);
@@ -56,6 +70,7 @@ static void UpdateMenus() {
         Enable(kPaletteMenu, kAddColorItem, e.doc.colors.size() < 256);
         Enable(kPaletteMenu, kRemoveColorItem, e.CanRemoveColor(e.foreground));
         CheckMenuItem(GetMenuHandle(kPaletteMenu), kTransparentItem, e.doc.isIndexZeroTransparent);
+        Enable(kPaletteMenu, kRemoveFromLibraryItem, !Library().empty());
         Enable(kLayerMenu, kMergeDownItem, e.CanMergeDown());
         Enable(kLayerMenu, kDeleteLayerItem, e.CanDeleteLayer());
         const immij::Layer &l = e.doc.layers[e.layer];
@@ -160,7 +175,12 @@ static void DoMenu(long choice) {
         else if (item == kZoomOutItem) d->ZoomBy(-1);
         break;
     case kReplaceMenu:
-        if (d) d->ReplacePalette(immij::BuiltInPalette(item - 1));
+        if (d && ChoiceForItem(item, true) >= 0) d->ReplacePalette(PaletteChoice(ChoiceForItem(item, true)));
+        break;
+    case kRemoveFromLibraryMenu:
+        if (OSErr err = RemoveFromLibrary(item - 1))
+            ShowError("The palette couldn't be moved to the Trash.", err == wPrErr || err == vLckdErr ? "The disk is locked." : "The library folder may be locked.");
+        UpdateMenus();
         break;
     case kSpriteMenu:
         if (d && item == kCanvasSizeItem) d->CanvasSize();
@@ -203,6 +223,7 @@ static void DoMenu(long choice) {
         immij::Editor &e = d->Edits();
         if (item == kEditColorItem) d->EditColor(e.foreground);
         else if (item == kLoadPaletteItem) d->LoadPalette();
+        else if (item == kSaveToLibraryItem) d->SaveToLibrary(), UpdateMenus();
         else if (item == kExportGPLItem || item == kExportHexItem) d->ExportPalette(item == kExportGPLItem);
         else {
             if (item == kAddColorItem) e.AddColor();
@@ -363,15 +384,10 @@ int main() {
         DeleteMenuItem(GetMenuHandle(kFileMenu), kQuitItem);
         DeleteMenuItem(GetMenuHandle(kFileMenu), kQuitItem - 1);
     }
-    // Palette > Replace With: SetMenuItemText, so no name is read as menu metacharacters.
-    MenuHandle replace = GetMenu(kReplaceMenu);
-    for (int i = 0; i < immij::BuiltInPaletteCount(); i++) {
-        Str255 name;
-        SetPString(name, immij::BuiltInPaletteName(i));
-        AppendMenu(replace, "\px");
-        SetMenuItemText(replace, (short)(i + 1), name);
-    }
-    InsertMenu(replace, -1 /* hierMenu */);
+    // Palette's submenus, filled from the library.
+    InsertMenu(GetMenu(kReplaceMenu), -1 /* hierMenu */);
+    InsertMenu(GetMenu(kRemoveFromLibraryMenu), -1);
+    RefreshLibraryMenus();
 #if !TARGET_API_MAC_CARBON
     AppendResMenu(GetMenuHandle(kAppleMenu), 'DRVR');
 #endif

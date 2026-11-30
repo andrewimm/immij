@@ -4,6 +4,7 @@
 #include <string.h>
 #include <sstream>
 #include "../Core/Editor.h"
+#include "../Core/IMJ.h"
 #include "../Core/MacRoman.h"
 #include "../Core/Palette.h"
 #include "Check.h"
@@ -81,6 +82,14 @@ static void TestAgainstSwift() {
             p.name = Hex(a), p.colors = Colors(Hex(b));
             CHECK(HexOf(op == "gpl" ? PaletteGPL(p) : PaletteHexList(p)) == want, "%s export of %s", op.c_str(), a.c_str());
             counts[3]++;
+        } else if (op == "json") {
+            in >> eq >> want;
+            Palette p, back;
+            p.name = Hex(a), p.colors = Colors(Hex(b));
+            Bytes json = PaletteJSON(p);
+            CHECK(HexOf(json) == want, "library JSON for %s", a.c_str());
+            CHECK(ReadPaletteJSON(json.data(), json.size(), back) && back.name == p.name && RGB(back.colors) == RGB(p.colors), "and back");
+            counts[3]++;
         } else if (op == "roman") {
             // roman <code point> = <bytes>
             romanWant[strtoul(a.c_str(), nullptr, 16)] = Hex(want = (in >> want, want));
@@ -130,12 +139,33 @@ static void TestReplace() {
     for (int x = 0; x < 4; x++) blank = blank && e.doc.PixelAt(0, 0, x, 0) == 0;
     CHECK(blank && e.foreground == 0, "one color: everything is index 0");
     CHECK(e.doc.paletteName == Bytes(1, '?') && e.doc.paletteUnicodeName == one.name, "a name Mac OS Roman can't hold");
+    e.RenamePalette(Bytes({'C', 'a', 'f', 0xC3, 0xA9}));
+    CHECK(e.doc.paletteName == Bytes({'C', 'a', 'f', 0x8E}) && e.doc.paletteUnicodeName.size() == 5, "renamed in both encodings");
+    unsigned long count = e.changeCount;
+    e.RenamePalette(e.doc.paletteUnicodeName);
+    CHECK(e.changeCount == count, "the same name changes nothing");
+    e.Undo();
+    CHECK(e.doc.paletteUnicodeName == one.name, "undo renames it back");
     Palette none;
     e.ReplacePalette(none, true);
     CHECK(e.doc.colors.size() == 1, "an empty palette is refused");
 }
 
+/// A new sprite from a palette is the sprite File > New makes from the same built-in palette.
+static void TestNewFromPalette() {
+    for (int i = 0; i < BuiltInPaletteCount(); i++)
+        CHECK(WriteIMJ(NewDocument(20, 9, BuiltInPalette(i))) == WriteIMJ(NewDocument(20, 9, i)), "palette %d", i);
+    Palette p;
+    p.name = {0xF0, 0x9F, 0x8E, 0xA8, ' ', 'A', 'r', 't'};
+    p.colors = {Color{1, 2, 3}, Color{4, 5, 6}};
+    Document d = NewDocument(3, 3, p), back;
+    Bytes file = WriteIMJ(d);
+    CHECK(ReadIMJ(file.data(), file.size(), back, 1 << 20) == kIMJOK && back.paletteUnicodeName == p.name && back.colors.size() == 2,
+          "a library palette, its Unicode name kept");
+}
+
 void RunPaletteTests() {
+    TestNewFromPalette();
     TestAgainstSwift();
     TestReplace();
 }

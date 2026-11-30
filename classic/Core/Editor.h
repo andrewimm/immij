@@ -107,6 +107,8 @@ public:
     /// Takes on another palette, colors and name. Pixels keep their index numbers, or move to the
     /// new color nearest their old one; either way index 0 stays 0.
     void ReplacePalette(const Palette &palette, bool matchColors);
+    /// Names the palette, in UTF-8, as saving it to the library does.
+    void RenamePalette(const Bytes &name);
 
     bool CanUndo() const { return undone < history.size(); }
     bool CanRedo() const { return undone > 0; }

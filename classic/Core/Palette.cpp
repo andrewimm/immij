@@ -1,4 +1,5 @@
 #include "Palette.h"
+#include "MacRoman.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -345,6 +346,8 @@ bool ReadJSON(const uint8_t *data, size_t length, Palette &out) {
 
 }  // namespace
 
+bool ReadPaletteJSON(const uint8_t *data, size_t length, Palette &out) { return ReadJSON(data, length, out); }
+
 PaletteResult ReadPalette(const uint8_t *data, size_t length, const Bytes &fallbackName, Palette &out, int *count) {
     if (ReadJSON(data, length, out)) return kPaletteOK;
     Text text;
@@ -424,6 +427,29 @@ Bytes PaletteHexList(const Palette &p, const char *newline) {
     return out;
 }
 
+Bytes PaletteJSON(const Palette &p) {
+    // JSONEncoder, pretty-printed with sorted keys: it escapes slashes and control characters,
+    // and leaves the rest of Unicode as it is.
+    Bytes out;
+    Append(out, "{\n  \"colors\" : [\n");
+    for (size_t i = 0; i < p.colors.size(); i++) {
+        char line[24];
+        snprintf(line, sizeof line, "    \"#%02X%02X%02X\"%s\n", p.colors[i].r, p.colors[i].g, p.colors[i].b, i + 1 < p.colors.size() ? "," : "");
+        Append(out, line);
+    }
+    Append(out, "  ],\n  \"name\" : \"");
+    for (uint8_t c : p.name) {
+        const char *escape = c == '"' ? "\\\"" : c == '\\' ? "\\\\" : c == '/' ? "\\/" : c == '\b' ? "\\b" : c == '\f' ? "\\f" : c == '\n' ? "\\n"
+                           : c == '\r' ? "\\r" : c == '\t' ? "\\t" : nullptr;
+        char code[8];
+        if (!escape && c < 0x20) snprintf(code, sizeof code, "\\u%04x", c), escape = code;
+        if (escape) Append(out, escape);
+        else out.push_back(c);
+    }
+    Append(out, "\"\n}");
+    return out;
+}
+
 Palette PaletteOf(const Document &doc) {
     Palette p;
     p.name = doc.paletteUnicodeName;
@@ -432,5 +458,13 @@ Palette PaletteOf(const Document &doc) {
 }
 
 Palette BuiltInPalette(int which) { return PaletteOf(NewDocument(1, 1, which)); }
+
+Document NewDocument(int width, int height, const Palette &p) {
+    Document d = NewDocument(width, height, 0);
+    d.colors = p.colors;
+    d.paletteUnicodeName = p.name;
+    d.paletteName = MacRomanFromUTF8(p.name);
+    return d;
+}
 
 }  // namespace immij

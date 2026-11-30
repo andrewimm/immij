@@ -61,6 +61,8 @@ public:
     void LoadPalette();
     /// Saves the palette as GIMP's .gpl, or as a list of hex colors.
     void ExportPalette(bool gpl);
+    /// Asks for a name and saves the palette to the library, naming this one to match.
+    void SaveToLibrary();
 
     immij::Editor &Edits() { return *editor; }
 
