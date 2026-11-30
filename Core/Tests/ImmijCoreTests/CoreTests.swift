@@ -1384,3 +1384,91 @@ func expectedRGBA(_ b: IndexedBitmap, _ p: Palette) -> [UInt8] {
         }
     }
 }
+
+/// Reference results of the drawing rules, for the classic C++ port: classic/Tests/fixtures/drawing.txt.
+/// Like IMJFixtures, IMMIJ_WRITE_FIXTURES=1 writes it and otherwise this checks it's current.
+@Suite struct DrawingFixtures {
+    struct RNG {
+        var state: UInt64
+        mutating func next(_ n: Int) -> Int {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            return Int((state >> 33) % UInt64(n))
+        }
+        mutating func range(_ lo: Int, _ hi: Int) -> Int { lo + next(hi - lo + 1) }
+    }
+
+    /// A bitmap both languages fill the same way: few values, so fills have shapes to follow.
+    static func bitmap(_ w: Int, _ h: Int, seed: UInt64) -> IndexedBitmap {
+        var r = RNG(state: seed)
+        return IndexedBitmap(size: PixelSize(w, h), pixels: (0..<(w * h)).map { _ in UInt8(r.next(3)) })
+    }
+
+    static func hash(_ points: [PixelPoint]) -> String {
+        IMJFixtures.fnv(points.flatMap { UInt16(truncatingIfNeeded: $0.x).bigEndianBytes + UInt16(truncatingIfNeeded: $0.y).bigEndianBytes })
+    }
+
+    static func lines() -> String {
+        var r = RNG(state: 42), out = ["# op args = fnv; see TestDrawing.cpp"]
+        func clip() -> (String, PixelRect?) {
+            guard r.next(3) == 0 else { return ("-", nil) }
+            let c = PixelRect(x: r.range(-4, 20), y: r.range(-4, 20), width: r.range(0, 24), height: r.range(0, 24))
+            return ("\(c.x),\(c.y),\(c.width),\(c.height)", c)
+        }
+        for _ in 0..<150 {
+            let a = PixelPoint(r.range(-20, 40), r.range(-20, 40)), b = PixelPoint(r.range(-20, 40), r.range(-20, 40))
+            out.append("line \(a.x) \(a.y) \(b.x) \(b.y) = \(hash(Raster.line(a, b)))")
+        }
+        for _ in 0..<150 {
+            // A freehand path, as the editor builds one: lines between pointer positions.
+            var path = [PixelPoint(r.range(0, 30), r.range(0, 30))], moves: [String] = []
+            for _ in 0..<r.range(1, 30) {
+                let p = r.next(4) == 0 ? PixelPoint(r.range(0, 30), r.range(0, 30)) : PixelPoint(path.last!.x + r.range(-2, 2), path.last!.y + r.range(-2, 2))
+                path += Raster.line(path.last!, p).dropFirst()
+            }
+            moves = path.map { "\($0.x),\($0.y)" }
+            out.append("perfect \(moves.joined(separator: " ")) = \(hash(Raster.pixelPerfect(path)))")
+        }
+        for _ in 0..<150 {
+            let w = r.range(1, 24), h = r.range(1, 24), seed = UInt64(r.next(1_000_000)), brush = r.range(1, 9), index = UInt8(r.range(0, 5))
+            let (c, cr) = clip()
+            let pts = (0..<r.range(1, 6)).map { _ in PixelPoint(r.range(-6, w + 6), r.range(-6, h + 6)) }
+            var b = bitmap(w, h, seed: seed)
+            b.stamp(pts, brush: brush, index: index, clip: cr)
+            out.append("stamp \(w) \(h) \(seed) \(brush) \(index) \(c) \(pts.map { "\($0.x),\($0.y)" }.joined(separator: " ")) = \(IMJFixtures.fnv(b.pixels))")
+        }
+        for shape in ["rect", "ellipse"] {
+            for _ in 0..<200 {
+                let w = r.range(1, 40), h = r.range(1, 40), seed = UInt64(r.next(1_000_000)), index = UInt8(r.range(0, 5)), filled = r.next(2) == 1
+                let (c, cr) = clip()
+                let rect = PixelRect(x: r.range(-10, w), y: r.range(-10, h), width: r.range(0, 50), height: r.range(0, 50))
+                var b = bitmap(w, h, seed: seed)
+                if shape == "rect" { b.drawRectangle(rect, filled: filled, index: index, clip: cr) } else { b.drawEllipse(rect, filled: filled, index: index, clip: cr) }
+                out.append("\(shape) \(w) \(h) \(seed) \(rect.x),\(rect.y),\(rect.width),\(rect.height) \(filled ? 1 : 0) \(index) \(c) = \(IMJFixtures.fnv(b.pixels))")
+            }
+        }
+        for _ in 0..<200 {
+            let w = r.range(1, 40), h = r.range(1, 40), seed = UInt64(r.next(1_000_000)), index = UInt8(r.range(0, 3)), contiguous = r.next(3) != 0
+            let (c, cr) = clip()
+            let p = PixelPoint(r.range(-2, w + 1), r.range(-2, h + 1))
+            var b = bitmap(w, h, seed: seed)
+            b.floodFill(from: p, index: index, contiguous: contiguous, clip: cr)
+            out.append("fill \(w) \(h) \(seed) \(p.x),\(p.y) \(index) \(contiguous ? 1 : 0) \(c) = \(IMJFixtures.fnv(b.pixels))")
+        }
+        // Fills inside a selection that holds the starting pixel, in both modes.
+        for _ in 0..<120 {
+            let w = r.range(4, 40), h = r.range(4, 40), seed = UInt64(r.next(1_000_000)), index = UInt8(r.range(0, 3)), contiguous = r.next(2) == 0
+            let p = PixelPoint(r.range(0, w - 1), r.range(0, h - 1))
+            let c = PixelRect(x: p.x - r.range(0, 6), y: p.y - r.range(0, 6), width: r.range(1, 12), height: r.range(1, 12))
+            var b = bitmap(w, h, seed: seed)
+            b.floodFill(from: p, index: index, contiguous: contiguous, clip: c)
+            out.append("fill \(w) \(h) \(seed) \(p.x),\(p.y) \(index) \(contiguous ? 1 : 0) \(c.x),\(c.y),\(c.width),\(c.height) = \(IMJFixtures.fnv(b.pixels))")
+        }
+        return out.joined(separator: "\n") + "\n"
+    }
+
+    @Test func drawingFixtureIsCurrent() throws {
+        let url = IMJFixtures.folder.appending(path: "drawing.txt"), text = Data(Self.lines().utf8)
+        if ProcessInfo.processInfo.environment["IMMIJ_WRITE_FIXTURES"] != nil { try text.write(to: url) }
+        #expect(try Data(contentsOf: url) == text, "drawing.txt is out of date: run with IMMIJ_WRITE_FIXTURES=1")
+    }
+}

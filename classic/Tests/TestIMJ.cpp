@@ -7,26 +7,13 @@
 #include <vector>
 
 #include "../Core/IMJ.h"
+#include "Check.h"
 
 using namespace immij;
 
-static int failures = 0, checks = 0;
-#define CHECK(cond, ...)                                          \
-    do {                                                          \
-        checks++;                                                 \
-        if (!(cond)) {                                            \
-            failures++;                                           \
-            printf("FAIL %s:%d: %s: ", __FILE__, __LINE__, #cond); \
-            printf(__VA_ARGS__);                                  \
-            printf("\n");                                         \
-        }                                                         \
-    } while (0)
-
 static const uint32_t kSwiftLimit = 2u << 30;  // SpriteFile.maxPixels
 
-static std::string folder;
-
-static Bytes Load(const std::string &name) {
+Bytes Load(const std::string &name) {
     Bytes b;
     FILE *f = fopen((folder + "/" + name).c_str(), "rb");
     if (!f) {
@@ -39,14 +26,13 @@ static Bytes Load(const std::string &name) {
     return b;
 }
 
-static std::string Fnv(const uint8_t *p, size_t n) {
+std::string Fnv(const uint8_t *p, size_t n) {
     uint32_t h = 2166136261u;
     for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 16777619u;
     char s[9];
     snprintf(s, sizeof s, "%08x", h);
     return s;
 }
-static std::string Fnv(const Bytes &b) { return Fnv(b.data(), b.size()); }
 
 static std::string Hex(const Bytes &b) {
     if (b.empty()) return "-";
@@ -289,8 +275,13 @@ static void TestHostileFiles() {
     printf("  %d of %d damaged files were still readable\n", read, total);
 }
 
+void RunDrawingTests();
+void RunEditorTests();
+
 int main(int argc, char **argv) {
     folder = argc > 1 ? argv[1] : "fixtures";
+    RunDrawingTests();
+    RunEditorTests();
     TestFixtures();
     TestCasesMatchSwift();
     TestDamageMatchesSwift();

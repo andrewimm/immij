@@ -79,8 +79,9 @@ The single-file `.imj` format, shared with the classic Mac OS version, is specif
 `classic/` is Immij for Mac OS 7.5 to 9 and Carbon, in C++ with the Toolbox, built with
 [Retro68](https://github.com/autc04/Retro68):
 
-- `classic/Core/` is the document model and `.imj` reading and writing: portable C++17 with no
-  Toolbox calls, so it's tested on this Mac.
+- `classic/Core/` is portable C++17 with no Toolbox calls, so it's tested on this Mac: the
+  document model, `.imj` reading and writing, the drawing rules (`Drawing`), and editing with
+  tools and undo (`Editor`).
 - `classic/App/` is the app. One source builds for 68k, PowerPC and Carbon.
 - `classic/build.sh` builds all three inside a Retro68 toolchain and makes `build/Immij.dsk`, an
   HFS disk with the apps and the samples.
@@ -88,6 +89,8 @@ The single-file `.imj` format, shared with the classic Mac OS version, is specif
 
 The tests read files the Swift core wrote, in `classic/Tests/fixtures/`, and must read each the
 way Swift does: the same art, the same verdict on every broken file, the same bytes when saved.
+`drawing.txt` holds Swift's results for lines, pixel-perfect paths, brushes, shapes and fills,
+which the C++ must reproduce pixel for pixel.
 After changing the format or the Swift encoder, rewrite them with
 `IMMIJ_WRITE_FIXTURES=1 swift test --package-path Core --filter IMJFixtures`; the Swift tests
 fail while they're out of date.

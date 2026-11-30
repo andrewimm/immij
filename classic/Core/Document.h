@@ -72,7 +72,10 @@ struct Document {
 
     /// The visible layers of a frame merged into `out`, width × height indices. Index 0 is
     /// see-through, so higher layers show only where they have color.
-    void Flatten(int frame, uint8_t *out) const;
+    void Flatten(int frame, uint8_t *out) const { Flatten(frame, out, 0, 0, width, height); }
+    /// The same, for only the pixels from (left, top) up to (right, bottom); the rest of `out`
+    /// is left alone.
+    void Flatten(int frame, uint8_t *out, int left, int top, int right, int bottom) const;
 };
 
 }  // namespace immij

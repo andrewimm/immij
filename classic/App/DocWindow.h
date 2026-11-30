@@ -1,7 +1,7 @@
-// A document's window: the sprite, enlarged, with a caption below.
+// A document's window: a sidebar of tools and colors, the sprite enlarged, and a caption.
 #pragma once
 #include <Multiverse.h>
-#include "../Core/Document.h"
+#include "../Core/Editor.h"
 
 class DocWindow {
 public:
@@ -12,44 +12,64 @@ public:
     static void Update(WindowRef w);
     static DocWindow *Front();
     static DocWindow *First() { return windows; }
-    DocWindow *Next() const { return next; }
 
     /// Ticks until any playing window needs its next frame.
     static UInt32 SleepTicks();
     static void Tick();
 
-    void Close();
+    /// Asks about unsaved changes first; false if the person cancels.
+    bool Close();
     void Draw();
     void Resized();
     void Activate(bool active);
     bool Save(bool choosing);
+    bool HasChanges() const { return editor->changeCount != savedCount; }
+
+    void Click(Point where, short modifiers);
+    /// A key without Command; true if the window used it.
+    bool Key(char c);
+    /// The cursor for a point in the window: a crosshair over the canvas.
+    bool IsOverCanvas(Point where);
 
     void SetFrame(int frame);
-    void Step(int by) { SetFrame((frame + by + (int)doc.frames.size()) % (int)doc.frames.size()); }
+    void Step(int by) { SetFrame((editor->frame + by + (int)editor->doc.frames.size()) % (int)editor->doc.frames.size()); }
     void TogglePlaying();
     bool IsPlaying() const { return playing; }
     void ZoomBy(int direction);
+    void SetTool(immij::Tool t);
+    void SetLayer(int layer);
+    void Undo(bool redo);
+
+    immij::Editor &Edits() { return *editor; }
 
 private:
     DocWindow() {}
     ~DocWindow();
     Rect CanvasArea() const;
     Rect CanvasRect() const;
-    void Compose(const Rect &visible, const Rect &canvas);
+    void Compose(const Rect &screen, const Rect &visible, const Rect &canvas);
+    void DrawCanvas(const immij::PixelRect *only);
+    void DrawSidebar();
     void DrawCaption();
+    void Say(const char *message);
     bool MakeColorTable();
+    immij::PixelPoint PixelAt(Point p) const;
+    void Stroke(Point where, short modifiers);
+    void SidebarClick(Point where, short modifiers);
 
     static DocWindow *windows;
     DocWindow *next = nullptr;
 
     WindowRef window = nullptr;
-    immij::Document doc;
+    immij::Editor *editor = nullptr;
+    unsigned long savedCount = 0;
     FSSpec file;
     immij::Bytes flat;  // the current frame, flattened
     GWorldPtr view = nullptr;
     CTabHandle colors = nullptr;
     uint8_t checker[2] = {0, 0};
-    int frame = 0, zoom = 1;
+    int zoom = 1;
     bool playing = false;
     UInt32 nextTick = 0;
+    const char *message = nullptr;
 };

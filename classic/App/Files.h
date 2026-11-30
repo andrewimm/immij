@@ -14,9 +14,10 @@ OSErr ReadWholeFile(const FSSpec &file, immij::Bytes &out);
 /// Writes beside the file and swaps the two, so a failed save never damages the original.
 OSErr SaveWholeFile(const FSSpec &file, const immij::Bytes &data);
 
-/// For alerts: redraws the app's windows while the alert is up, and takes Return, Enter,
-/// Escape and Command-period for the one button.
-ModalFilterUPP AlertFilter();
+/// For alerts: redraws the app's windows while the alert is up. Return and Enter press item 1;
+/// Escape and Command-period press `cancel` (item 1 if there's no Cancel button); Command-D
+/// presses `dontSave` if there is one.
+ModalFilterUPP AlertFilter(short cancel = 1, short dontSave = 0);
 
 /// A stop alert with a problem and what to do about it.
 void ShowError(const char *problem, const char *advice);

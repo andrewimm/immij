@@ -27,6 +27,8 @@ void AppendNumber(Str255 out, long n) {
     AppendPString(out, digits);
 }
 
+static short gCancelItem = 1, gDontSaveItem = 0;
+
 static pascal Boolean FilterAlert(DialogPtr, EventRecord *e, DialogItemIndex *item) {
     // The alert is the front window; any other window being updated is one of the app's.
     if (e->what == updateEvt && (WindowRef)e->message != FrontWindow()) {
@@ -35,16 +37,23 @@ static pascal Boolean FilterAlert(DialogPtr, EventRecord *e, DialogItemIndex *it
     }
     if (e->what == keyDown) {
         char c = (char)(e->message & charCodeMask);
-        if (c == 0x0D || c == 0x03 || c == 0x1B || (c == '.' && (e->modifiers & cmdKey))) {
-            *item = 1;
+        bool command = e->modifiers & cmdKey;
+        short hit = c == 0x0D || c == 0x03 ? 1
+                    : c == 0x1B || (c == '.' && command) ? gCancelItem
+                    : gDontSaveItem && command && (c | 0x20) == 'd' ? gDontSaveItem
+                    : 0;
+        if (hit) {
+            *item = hit;
             return true;
         }
     }
     return false;
 }
 
-ModalFilterUPP AlertFilter() {
+ModalFilterUPP AlertFilter(short cancel, short dontSave) {
     static ModalFilterUPP filter = NewModalFilterUPP(FilterAlert);
+    gCancelItem = cancel;
+    gDontSaveItem = dontSave;
     return filter;
 }
 

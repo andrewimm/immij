@@ -10,31 +10,36 @@ uint16_t TicksFor(int ms) {
 
 uint16_t MillisecondsFor(int ticks) { return (uint16_t)((ticks * 1000 + 30) / 60); }
 
-void Document::Flatten(int frame, uint8_t *out) const {
-    memset(out, 0, (size_t)width * height);
+void Document::Flatten(int frame, uint8_t *out, int left, int top, int right, int bottom) const {
+    if (left < 0) left = 0;
+    if (top < 0) top = 0;
+    if (right > width) right = width;
+    if (bottom > height) bottom = height;
+    if (left >= right || top >= bottom) return;
+    for (int y = top; y < bottom; y++) memset(out + (size_t)y * width + left, 0, right - left);
     for (const Layer &layer : layers) {
         if (!layer.isVisible()) continue;
         const Cel &cel = layer.cels[frame];
         if (!cel.pixels.empty()) {
-            const uint8_t *p = cel.pixels.data();
-            for (size_t i = 0, n = (size_t)width * height; i < n; i++)
-                if (p[i]) out[i] = p[i];
+            for (int y = top; y < bottom; y++) {
+                const uint8_t *p = cel.pixels.data() + (size_t)y * width;
+                uint8_t *o = out + (size_t)y * width;
+                for (int x = left; x < right; x++)
+                    if (p[x]) o[x] = p[x];
+            }
         }
         if (!cel.cells.empty()) {
             int tw = tileset.width, th = tileset.height, cols = columns();
-            for (int cy = 0; cy < rows(); cy++) {
-                for (int cx = 0; cx < cols; cx++) {
-                    uint16_t c = cel.cells[cy * cols + cx];
+            for (int y = top; y < bottom; y++) {
+                uint8_t *o = out + (size_t)y * width;
+                for (int x = left; x < right; x++) {
+                    uint16_t c = cel.cells[(y / th) * cols + x / tw];
                     if (!c) continue;
-                    const uint8_t *tile = tileset.tiles[c & kCellTile].data();
-                    for (int y = 0; y < th && cy * th + y < height; y++) {
-                        int ty = c & kCellFlipY ? th - 1 - y : y;
-                        uint8_t *row = out + (size_t)(cy * th + y) * width + cx * tw;
-                        for (int x = 0; x < tw && cx * tw + x < width; x++) {
-                            uint8_t v = tile[ty * tw + (c & kCellFlipX ? tw - 1 - x : x)];
-                            if (v) row[x] = v;
-                        }
-                    }
+                    int tx = x % tw, ty = y % th;
+                    if (c & kCellFlipX) tx = tw - 1 - tx;
+                    if (c & kCellFlipY) ty = th - 1 - ty;
+                    uint8_t v = tileset.tiles[c & kCellTile][ty * tw + tx];
+                    if (v) o[x] = v;
                 }
             }
         }

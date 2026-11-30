@@ -25,7 +25,7 @@ resource 'SIZE' (-1) {
     3 * 1024 * 1024
 };
 
-resource 'MBAR' (128) { { 128, 129, 130, 131 } };
+resource 'MBAR' (128) { { 128, 129, 130, 131, 132 } };
 
 resource 'MENU' (128) {
     128, textMenuProc, 0x7FFFFFFD, enabled, apple,
@@ -48,11 +48,12 @@ resource 'MENU' (129) {
     }
 };
 
-/* Desk accessories need an Edit menu; Immij's own editing comes later. */
+/* Undo and Redo name the step; Cut, Copy and Paste are for desk accessories until selections. */
 resource 'MENU' (130) {
-    130, textMenuProc, 0, enabled, "Edit",
+    130, textMenuProc, 0x7FFFFFFF, enabled, "Edit",
     {
         "Undo", noIcon, "Z", noMark, plain;
+        "Redo", noIcon, noKey, noMark, plain;
         "-", noIcon, noKey, noMark, plain;
         "Cut", noIcon, "X", noMark, plain;
         "Copy", noIcon, "C", noMark, plain;
@@ -68,8 +69,15 @@ resource 'MENU' (131) {
         "Zoom Out", noIcon, "-", noMark, plain;
         "-", noIcon, noKey, noMark, plain;
         "Play", noIcon, noKey, noMark, plain;
-        "Previous Frame", noIcon, "[", noMark, plain;
-        "Next Frame", noIcon, "]", noMark, plain
+        "Previous Frame", noIcon, noKey, noMark, plain;
+        "Next Frame", noIcon, noKey, noMark, plain
+    }
+};
+
+/* Filled in with the front window's layers, top first. */
+resource 'MENU' (132) {
+    132, textMenuProc, allEnabled, enabled, "Layer",
+    {
     }
 };
 
@@ -101,5 +109,21 @@ resource 'DITL' (129, "Error") {
 resource 'ALRT' (129, "Error") {
     {60, 60, 190, 392}, 129,
     { OK, visible, sound1; OK, visible, sound1; OK, visible, sound1; OK, visible, sound1 },
+    alertPositionMainScreen
+};
+
+/* Asked before closing a window with changes. ^0 is the window's name. */
+resource 'DITL' (130, "Save Changes") {
+    {
+        {100, 262, 120, 330}, Button { enabled, "Save" },
+        {100, 184, 120, 252}, Button { enabled, "Cancel" },
+        {100, 60, 120, 150}, Button { enabled, "Don't Save" },
+        {12, 60, 60, 330}, StaticText { disabled, "Save changes to \"^0\" before closing?" }
+    }
+};
+
+resource 'ALRT' (130, "Save Changes") {
+    {60, 60, 190, 402}, 130,
+    { OK, visible, silent; OK, visible, silent; OK, visible, silent; OK, visible, silent },
     alertPositionMainScreen
 };

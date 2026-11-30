@@ -5,5 +5,5 @@ set -e
 cd "$(dirname "$0")"
 mkdir -p ../build
 clang++ -std=c++17 -Wall -Wextra -Werror -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all \
-    ../Core/Document.cpp ../Core/IMJ.cpp TestIMJ.cpp -o ../build/test-imj
-../build/test-imj fixtures
+    ../Core/*.cpp Test*.cpp -o ../build/test-core
+../build/test-core fixtures
