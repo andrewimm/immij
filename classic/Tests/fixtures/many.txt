@@ -1,0 +1,380 @@
+size 160 120
+transparent 1
+palette 4d616e79 256
+color 0 255 0
+color 1 254 7
+color 2 253 14
+color 3 252 21
+color 4 251 28
+color 5 250 35
+color 6 249 42
+color 7 248 49
+color 8 247 56
+color 9 246 63
+color 10 245 70
+color 11 244 77
+color 12 243 84
+color 13 242 91
+color 14 241 98
+color 15 240 105
+color 16 239 112
+color 17 238 119
+color 18 237 126
+color 19 236 133
+color 20 235 140
+color 21 234 147
+color 22 233 154
+color 23 232 161
+color 24 231 168
+color 25 230 175
+color 26 229 182
+color 27 228 189
+color 28 227 196
+color 29 226 203
+color 30 225 210
+color 31 224 217
+color 32 223 224
+color 33 222 231
+color 34 221 238
+color 35 220 245
+color 36 219 252
+color 37 218 3
+color 38 217 10
+color 39 216 17
+color 40 215 24
+color 41 214 31
+color 42 213 38
+color 43 212 45
+color 44 211 52
+color 45 210 59
+color 46 209 66
+color 47 208 73
+color 48 207 80
+color 49 206 87
+color 50 205 94
+color 51 204 101
+color 52 203 108
+color 53 202 115
+color 54 201 122
+color 55 200 129
+color 56 199 136
+color 57 198 143
+color 58 197 150
+color 59 196 157
+color 60 195 164
+color 61 194 171
+color 62 193 178
+color 63 192 185
+color 64 191 192
+color 65 190 199
+color 66 189 206
+color 67 188 213
+color 68 187 220
+color 69 186 227
+color 70 185 234
+color 71 184 241
+color 72 183 248
+color 73 182 255
+color 74 181 6
+color 75 180 13
+color 76 179 20
+color 77 178 27
+color 78 177 34
+color 79 176 41
+color 80 175 48
+color 81 174 55
+color 82 173 62
+color 83 172 69
+color 84 171 76
+color 85 170 83
+color 86 169 90
+color 87 168 97
+color 88 167 104
+color 89 166 111
+color 90 165 118
+color 91 164 125
+color 92 163 132
+color 93 162 139
+color 94 161 146
+color 95 160 153
+color 96 159 160
+color 97 158 167
+color 98 157 174
+color 99 156 181
+color 100 155 188
+color 101 154 195
+color 102 153 202
+color 103 152 209
+color 104 151 216
+color 105 150 223
+color 106 149 230
+color 107 148 237
+color 108 147 244
+color 109 146 251
+color 110 145 2
+color 111 144 9
+color 112 143 16
+color 113 142 23
+color 114 141 30
+color 115 140 37
+color 116 139 44
+color 117 138 51
+color 118 137 58
+color 119 136 65
+color 120 135 72
+color 121 134 79
+color 122 133 86
+color 123 132 93
+color 124 131 100
+color 125 130 107
+color 126 129 114
+color 127 128 121
+color 128 127 128
+color 129 126 135
+color 130 125 142
+color 131 124 149
+color 132 123 156
+color 133 122 163
+color 134 121 170
+color 135 120 177
+color 136 119 184
+color 137 118 191
+color 138 117 198
+color 139 116 205
+color 140 115 212
+color 141 114 219
+color 142 113 226
+color 143 112 233
+color 144 111 240
+color 145 110 247
+color 146 109 254
+color 147 108 5
+color 148 107 12
+color 149 106 19
+color 150 105 26
+color 151 104 33
+color 152 103 40
+color 153 102 47
+color 154 101 54
+color 155 100 61
+color 156 99 68
+color 157 98 75
+color 158 97 82
+color 159 96 89
+color 160 95 96
+color 161 94 103
+color 162 93 110
+color 163 92 117
+color 164 91 124
+color 165 90 131
+color 166 89 138
+color 167 88 145
+color 168 87 152
+color 169 86 159
+color 170 85 166
+color 171 84 173
+color 172 83 180
+color 173 82 187
+color 174 81 194
+color 175 80 201
+color 176 79 208
+color 177 78 215
+color 178 77 222
+color 179 76 229
+color 180 75 236
+color 181 74 243
+color 182 73 250
+color 183 72 1
+color 184 71 8
+color 185 70 15
+color 186 69 22
+color 187 68 29
+color 188 67 36
+color 189 66 43
+color 190 65 50
+color 191 64 57
+color 192 63 64
+color 193 62 71
+color 194 61 78
+color 195 60 85
+color 196 59 92
+color 197 58 99
+color 198 57 106
+color 199 56 113
+color 200 55 120
+color 201 54 127
+color 202 53 134
+color 203 52 141
+color 204 51 148
+color 205 50 155
+color 206 49 162
+color 207 48 169
+color 208 47 176
+color 209 46 183
+color 210 45 190
+color 211 44 197
+color 212 43 204
+color 213 42 211
+color 214 41 218
+color 215 40 225
+color 216 39 232
+color 217 38 239
+color 218 37 246
+color 219 36 253
+color 220 35 4
+color 221 34 11
+color 222 33 18
+color 223 32 25
+color 224 31 32
+color 225 30 39
+color 226 29 46
+color 227 28 53
+color 228 27 60
+color 229 26 67
+color 230 25 74
+color 231 24 81
+color 232 23 88
+color 233 22 95
+color 234 21 102
+color 235 20 109
+color 236 19 116
+color 237 18 123
+color 238 17 130
+color 239 16 137
+color 240 15 144
+color 241 14 151
+color 242 13 158
+color 243 12 165
+color 244 11 172
+color 245 10 179
+color 246 9 186
+color 247 8 193
+color 248 7 200
+color 249 6 207
+color 250 5 214
+color 251 4 221
+color 252 3 228
+color 253 2 235
+color 254 1 242
+color 255 0 249
+layer 1 4c617965722031
+layer 1 4c617965722032
+layer 1 4c617965722033
+layer 1 4c617965722034
+layer 1 4c617965722035
+layer 1 4c617965722036
+layer 1 4c617965722037
+layer 1 4c617965722038
+layer 1 4c617965722039
+layer 1 4c61796572203130
+layer 1 4c61796572203131
+layer 1 4c61796572203132
+layer 1 4c61796572203133
+layer 1 4c61796572203134
+layer 1 4c61796572203135
+layer 1 4c61796572203136
+layer 1 4c61796572203137
+layer 1 4c61796572203138
+layer 1 4c61796572203139
+layer 1 4c61796572203230
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+frame 100
+cel 0 0 ce7d8045
+cel 0 3 06a533c5
+cel 1 1 cfd438a5
+cel 1 10 291c3985
+cel 2 2 cd314a45
+cel 2 17 ebb46585
+cel 3 3 28b706c5
+cel 3 24 67a640c5
+cel 4 1 7e9d4a65
+cel 4 4 12718705
+cel 5 5 9c20e065
+cel 5 8 68727905
+cel 6 6 8d48ea85
+cel 6 15 a7112c65
+cel 7 7 94304385
+cel 7 22 b88bac85
+cel 8 8 468be0c5
+cel 8 29 51dcd2e5
+cel 9 6 cd1e9985
+cel 9 9 e9e940e5
+cel 10 10 fae59245
+cel 10 13 60dc4545
+cel 11 11 f0cd8d05
+cel 11 20 5c28f045
+cel 12 12 f38a2685
+cel 12 27 a6a6a885
+cel 13 4 c81a5825
+cel 13 13 6e98b065
+cel 14 11 3d7a1ec5
+cel 14 14 b2529805
+cel 15 15 2b9aed45
+cel 15 18 2dc5bbe5
+cel 16 16 cacf6dad
+cel 16 25 da144765
+cel 17 2 e80831c5
+cel 17 17 c6481fad
+cel 18 9 cd7c39e5
+cel 18 18 2f68f6bd
+cel 19 16 47b90685
+cel 19 19 852c8485
+flat 0 ce7d8045
+flat 1 93680345
+flat 2 44aaa245
+flat 3 760960c5
+flat 4 9ba4cb65
+flat 5 9c20e065
+flat 6 b394f545
+flat 7 94304385
+flat 8 42944205
+flat 9 74e38705
+flat 10 3b61a205
+flat 11 76ad3605
+flat 12 f38a2685
+flat 13 083cbde5
+flat 14 b2529805
+flat 15 3e2714e5
+flat 16 14f5196d
+flat 17 bf39e16d
+flat 18 854da55d
+flat 19 852c8485
+flat 20 5c28f045
+flat 21 b952d9c5
+flat 22 b88bac85
+flat 23 b952d9c5
+flat 24 67a640c5
+flat 25 da144765
+flat 26 b952d9c5
+flat 27 a6a6a885
+flat 28 b952d9c5
+flat 29 51dcd2e5
+tracing 0

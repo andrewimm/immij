@@ -1,0 +1,142 @@
+// Editing a document: tools, strokes, layers, frames and undo. No Toolbox calls, so it's tested
+// on the host; the app turns mouse events into Down, Drag and Up and redraws what they return.
+// Behaves as the modern app's Editor does, command for command.
+#pragma once
+#include "Document.h"
+#include "Drawing.h"
+
+namespace immij {
+
+enum Tool { kPencil, kEraser, kFill, kEyedropper, kToolCount };
+
+/// One reversible piece of a step.
+struct Op {
+    enum Kind { kPixels, kInsertLayer, kRemoveLayer, kMoveLayer, kLayerInfo, kInsertFrame, kRemoveFrame, kMoveFrame, kDuration, kColors, kTiles } kind;
+    int a = 0, b = 0;      // layer or frame indices; for moves, from and to
+    PixelRect rect;        // kPixels, in cel `a` of frame `b`
+    Bytes before, after;   // kPixels
+    Layer layer;           // kInsertLayer, kRemoveLayer: the layer and its cels
+    Layer info[2];         // kLayerInfo: flags and names, before and after
+    Frame frame[2];        // kDuration before and after; kInsertFrame, kRemoveFrame: the frame
+    std::vector<Cel> column;  // kInsertFrame, kRemoveFrame: each layer's cel
+    std::vector<Color> colors[2];  // kColors before and after, with index 0's transparency
+    bool transparent[2] = {true, true};
+    std::vector<immij::Bytes> tiles[2];  // kTiles before and after
+    size_t Size() const;
+};
+
+/// One undoable step, with the layer and frame chosen before and after it.
+struct Step {
+    const char *name;
+    std::vector<Op> ops;
+    int layer[2], frame[2];
+};
+
+class Editor {
+public:
+    explicit Editor(Document d);
+
+    Document doc;
+    Tool tool = kPencil;
+    int brush = 1;  // 1 to 32
+    bool pixelPerfect = true, contiguous = true;
+    int foreground = 1, background = 0;
+    int layer = 0, frame = 0;
+
+    // A stroke. Each returns the sprite pixels it changed, to redraw; an empty rect if none.
+    PixelRect Down(PixelPoint p, bool secondary, bool shift, bool option);
+    PixelRect Drag(PixelPoint p);
+    PixelRect Up();
+    bool IsStroking() const { return stroking; }
+
+    /// Why the last command did nothing, for the app to show; null if it did something.
+    const char *refusal = nullptr;
+
+    // Layers. Indices count from the bottom.
+    void AddLayer();
+    void DuplicateLayer();
+    bool CanDeleteLayer() const { return doc.layers.size() > 1; }
+    void DeleteLayer();
+    bool CanMergeDown() const;
+    void MergeDown();
+    /// `to` is the layer's final index.
+    void MoveLayer(int from, int to);
+    void SetLayerFlags(int layer, uint16_t flags);
+    /// A Mac OS Roman name, at most 255 bytes.
+    void RenameLayer(int layer, const Bytes &name);
+
+    // Frames.
+    void AddFrame(bool duplicating);
+    bool CanDeleteFrame() const { return doc.frames.size() > 1; }
+    void DeleteFrame();
+    void MoveFrame(int from, int to);
+    /// Milliseconds, kept to 10 to 10000.
+    void SetDuration(int frame, int ms);
+    void SetDurationForAll(int ms);
+
+    // The palette. Removing and reordering colors renumber pixels so the art looks the same.
+    void SetColor(int index, Color c);
+    /// Adds a copy of the drawing color and makes it the drawing color.
+    void AddColor();
+    bool CanRemoveColor(int index) const { return index > 0 && index < (int)doc.colors.size() && doc.colors.size() > 2; }
+    /// Its pixels take the nearest remaining color.
+    void RemoveColor(int index);
+    /// Colors 1 and up; `to` is the color's final index.
+    void MoveColor(int from, int to);
+    void SetIndexZeroTransparent(bool on);
+
+    bool CanUndo() const { return undone < history.size(); }
+    bool CanRedo() const { return undone > 0; }
+    const char *UndoName() const { return CanUndo() ? history[history.size() - 1 - undone].name : ""; }
+    const char *RedoName() const { return CanRedo() ? history[history.size() - undone].name : ""; }
+    /// Each switches to the layer and frame the step left chosen, and returns the pixels it
+    /// changed in that frame; the whole canvas when it changed more than pixels.
+    PixelRect Undo();
+    PixelRect Redo();
+
+    /// The memory undo holds now.
+    size_t HistoryBytes() const;
+
+    /// Counts edits, undone or not, so the app knows whether there's something to save.
+    unsigned long changeCount = 0;
+    /// Undo keeps this many bytes at most, dropping the oldest steps first.
+    size_t historyLimit = 512 * 1024;
+
+    void SetBrush(int size) { brush = size < 1 ? 1 : size > 32 ? 32 : size; }
+    void SwapColors();
+    /// Whether the chosen layer can be drawn on now; if not, `refusal` says why.
+    bool CanDraw();
+
+private:
+    Bitmap Cel(int layer, int frame);
+    void Normalize(int layer, int frame);
+    PixelRect Paint(const PixelPoint *points, size_t count);
+    PixelRect Pick(PixelPoint p, bool secondary);
+    /// The pixels of a cel that differ from `base`, as an op; false if none do.
+    bool PixelOp(int layer, int frame, const Bytes &base, PixelRect within, Op &op);
+    void Commit(const char *name);
+    /// Ops that renumber every pixel through `table`, then set the palette to `colors`.
+    std::vector<Op> Remap(const uint8_t table[256], const std::vector<Color> &colors);
+    /// Does the step's ops and records it, choosing `layerAfter` and `frameAfter`.
+    void Do(const char *name, std::vector<Op> ops, int layerAfter, int frameAfter);
+    void Record(Step step);
+    void Apply(Op &op, bool forward);
+    PixelRect Replay(Step &step, bool forward);
+
+    std::vector<Step> history;
+    size_t undone = 0;  // steps at the end of history that have been undone
+
+    bool stroking = false;
+    Tool strokeTool = kPencil;
+    bool secondary = false;
+    uint8_t index = 0;
+    Bytes base;  // the cel as it was before the stroke
+    PixelRect dirty;
+    PixelPoint last = {0, 0};
+    Path perfect;  // the pixel-perfect path so far
+    bool hasLastPencil = false;
+    int lastLayer = 0, lastFrame = 0;
+    PixelPoint lastPencil = {0, 0};
+};
+
+}  // namespace immij

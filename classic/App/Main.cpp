@@ -1,0 +1,333 @@
+// Immij for classic Mac OS: the event loop, menus and Apple events.
+// One source for three builds: 68k (System 7), PowerPC (Mac OS 9) and Carbon (Mac OS 9 and X).
+// Written against Carbon's accessor functions throughout, which is what makes that possible.
+#include <Multiverse.h>
+#include "../Compat/Accessors.h"
+#include "DocWindow.h"
+#include "Files.h"
+#include <string.h>
+
+enum { kMenuBar = 128, kAppleMenu = 128, kFileMenu = 129, kEditMenu = 130, kViewMenu = 131, kLayerMenu = 132, kFrameMenu = 133, kPaletteMenu = 134 };
+enum { kAboutItem = 1 };
+enum { kOpenItem = 1, kCloseItem = 2, kSaveItem = 4, kSaveAsItem = 5, kQuitItem = 7 };
+enum { kUndoItem = 1, kRedoItem = 2 };
+enum { kZoomInItem = 1, kZoomOutItem = 2 };
+enum { kAddLayerItem = 1, kDuplicateLayerItem, kMergeDownItem, kDeleteLayerItem, kRenameLayerItem = 6, kHideLayerItem, kLockLayerItem,
+       kLayerListStart = 10 };
+enum { kEditColorItem = 1, kAddColorItem, kRemoveColorItem, kTransparentItem = 5 };
+enum { kAddFrameItem = 1, kDuplicateFrameItem, kDeleteFrameItem, kDurationItem = 5, kMoveLeftItem, kMoveRightItem, kPlayItem = 9,
+       kPreviousItem, kNextItem };
+enum { kAboutAlert = 128 };
+
+static bool gQuit;
+
+static void Enable(short menu, short item, bool on) {
+    MenuHandle m = GetMenuHandle(menu);
+#if TARGET_API_MAC_CARBON
+    if (on) EnableMenuItem(m, item);
+    else DisableMenuItem(m, item);
+#else
+    if (on) EnableItem(m, item);
+    else DisableItem(m, item);
+#endif
+}
+
+static void SetItemText(short menu, short item, const char *prefix, const char *name) {
+    Str255 text;
+    SetPString(text, prefix);
+    if (*name) AppendPString(text, " "), AppendPString(text, name);
+    SetMenuItemText(GetMenuHandle(menu), item, text);
+}
+
+/// Menus reflect the front window just before they're shown.
+static void UpdateMenus() {
+    DocWindow *d = DocWindow::Front();
+    for (short item : {kCloseItem, kSaveItem, kSaveAsItem}) Enable(kFileMenu, item, d);
+    for (short item : {kZoomInItem, kZoomOutItem}) Enable(kViewMenu, item, d);
+    Enable(kFrameMenu, 0, d);
+    Enable(kLayerMenu, 0, d);
+    Enable(kPaletteMenu, 0, d);
+    if (d) {
+        immij::Editor &e = d->Edits();
+        Enable(kPaletteMenu, kAddColorItem, e.doc.colors.size() < 256);
+        Enable(kPaletteMenu, kRemoveColorItem, e.CanRemoveColor(e.foreground));
+        CheckMenuItem(GetMenuHandle(kPaletteMenu), kTransparentItem, e.doc.isIndexZeroTransparent);
+        Enable(kLayerMenu, kMergeDownItem, e.CanMergeDown());
+        Enable(kLayerMenu, kDeleteLayerItem, e.CanDeleteLayer());
+        const immij::Layer &l = e.doc.layers[e.layer];
+        SetMenuItemText(GetMenuHandle(kLayerMenu), kHideLayerItem, l.isVisible() ? "\pHide Layer" : "\pShow Layer");
+        SetMenuItemText(GetMenuHandle(kLayerMenu), kLockLayerItem, l.flags & immij::kLayerLocked ? "\pUnlock Layer" : "\pLock Layer");
+        Enable(kFrameMenu, kDeleteFrameItem, e.CanDeleteFrame());
+        Enable(kFrameMenu, kMoveLeftItem, e.frame > 0);
+        Enable(kFrameMenu, kMoveRightItem, e.frame < (int)e.doc.frames.size() - 1);
+        SetMenuItemText(GetMenuHandle(kFrameMenu), kPlayItem, d->IsPlaying() ? "\pStop" : "\pPlay");
+    }
+
+    // Undo and Redo name what they'd do; the rest of Edit is for desk accessories for now.
+    bool desk = !d && FrontWindow();
+    Enable(kEditMenu, kUndoItem, (d && d->Edits().CanUndo()) || desk);
+    Enable(kEditMenu, kRedoItem, d && d->Edits().CanRedo());
+    SetItemText(kEditMenu, kUndoItem, "Undo", d ? d->Edits().UndoName() : "");
+    SetItemText(kEditMenu, kRedoItem, "Redo", d ? d->Edits().RedoName() : "");
+    for (short item = 4; item <= 7; item++) Enable(kEditMenu, item, desk);
+
+    // The layers, top first, the one being drawn on checked.
+    // Counted here: Carbon's name for CountMItems isn't in Retro68's import library.
+    static short layerItems = 0;
+    MenuHandle layers = GetMenuHandle(kLayerMenu);
+    for (; layerItems > 0; layerItems--) DeleteMenuItem(layers, kLayerListStart);
+    if (d) {
+        const immij::Document &doc = d->Edits().doc;
+        for (int i = (int)doc.layers.size() - 1; i >= 0; i--) {
+            const immij::Layer &l = doc.layers[i];
+            // Appended as a placeholder and then named, so characters in the name aren't
+            // read as menu commands.
+            AppendMenu(layers, "\px");
+            short item = kLayerListStart + layerItems++;
+            Str255 name;
+            name[0] = (unsigned char)(l.name.empty() ? 0 : l.name.size());
+            memcpy(name + 1, l.name.data(), name[0]);
+            if (!name[0]) SetPString(name, "Untitled layer");
+            if (!l.isVisible()) AppendPString(name, " (hidden)");
+            else if (l.flags & immij::kLayerLocked) AppendPString(name, " (locked)");
+            else if (l.isTiles()) AppendPString(name, " (tiles)");
+            SetMenuItemText(layers, item, name);
+            CheckMenuItem(layers, item, i == d->Edits().layer);
+        }
+    }
+    DrawMenuBar();
+}
+
+static void OpenFromDialog() {
+    FSSpec file;
+    if (ChooseFileToOpen(&file)) DocWindow::Open(file);
+    UpdateMenus();
+}
+
+/// Closes every window, asking about changes; stops if the person cancels.
+static bool Quit() {
+    while (DocWindow *d = DocWindow::First())
+        if (!d->Close()) return false;
+    gQuit = true;
+    return true;
+}
+
+static void DoMenu(long choice) {
+    // HiWord and LoWord are traps on 68k but don't exist on PowerPC, so do the arithmetic.
+    short menu = (short)(choice >> 16), item = (short)(choice & 0xFFFF);
+    DocWindow *d = DocWindow::Front();
+    switch (menu) {
+    case kAppleMenu:
+        if (item == kAboutItem) {
+            NoteAlert(kAboutAlert, AlertFilter());
+        } else {
+#if !TARGET_API_MAC_CARBON
+            Str255 name;
+            GetMenuItemText(GetMenuHandle(kAppleMenu), item, name);
+            OpenDeskAcc(name);
+#endif
+        }
+        break;
+    case kFileMenu:
+        if (item == kOpenItem) OpenFromDialog();
+        else if (item == kCloseItem && d) d->Close(), UpdateMenus();
+        else if (item == kSaveItem && d) d->Save(false);
+        else if (item == kSaveAsItem && d) d->Save(true);
+        else if (item == kQuitItem) Quit();
+        break;
+    case kEditMenu:
+        if (d && item == kUndoItem) d->Undo(false);
+        else if (d && item == kRedoItem) d->Undo(true);
+#if !TARGET_API_MAC_CARBON
+        // Desk accessories expect Undo, Cut, Copy, Paste and Clear at the classic positions.
+        else if (!d) SystemEdit(item == kUndoItem ? 0 : item - 2);
+#endif
+        break;
+    case kLayerMenu:
+        if (d) d->SetLayer((int)d->Edits().doc.layers.size() - item);
+        break;
+    case kViewMenu:
+        if (!d) break;
+        if (item == kZoomInItem) d->ZoomBy(1);
+        else if (item == kZoomOutItem) d->ZoomBy(-1);
+        else if (item == kPlayItem) d->TogglePlaying();
+        else if (item == kPreviousItem) d->Step(-1);
+        else if (item == kNextItem) d->Step(1);
+        break;
+    }
+    HiliteMenu(0);
+}
+
+static void HandleMouse(const EventRecord &e) {
+    WindowRef window;
+    short part = FindWindow(e.where, &window);
+    DocWindow *d = DocWindow::From(window);
+    switch (part) {
+    case inMenuBar:
+        UpdateMenus();
+        DoMenu(MenuSelect(e.where));
+        break;
+#if !TARGET_API_MAC_CARBON
+    case inSysWindow:
+        SystemClick(const_cast<EventRecord *>(&e), window);
+        break;
+#endif
+    case inDrag: {
+        BitMap screen;
+        GetQDGlobalsScreenBits(&screen);
+        DragWindow(window, e.where, &screen.bounds);
+        break;
+    }
+    case inGrow: {
+        BitMap screen;
+        GetQDGlobalsScreenBits(&screen);
+        Rect limits;
+        short minWidth, minHeight;
+        DocWindow::MinimumSize(&minWidth, &minHeight);
+        SetRect(&limits, minWidth, minHeight, screen.bounds.right, screen.bounds.bottom);
+        long size = GrowWindow(window, e.where, &limits);
+        if (size && d) {
+            SizeWindow(window, (short)(size & 0xFFFF), (short)(size >> 16), true);
+            d->Resized();
+        }
+        break;
+    }
+    case inZoomIn:
+    case inZoomOut:
+        if (TrackBox(window, e.where, part) && d) {
+            SetPortWindowPort(window);
+            ZoomWindow(window, part, false);
+            d->Resized();
+        }
+        break;
+    case inGoAway:
+        if (TrackGoAway(window, e.where) && d) d->Close(), UpdateMenus();
+        break;
+    case inContent:
+        if (window != FrontWindow()) SelectWindow(window);
+        else if (d) d->Click(e.where, e.modifiers, e.when);
+        break;
+    }
+}
+
+static void HandleKey(const EventRecord &e) {
+    char c = (char)(e.message & charCodeMask);
+    DocWindow *d = DocWindow::Front();
+    // Save As and Redo have no menu keys of their own; Command-Shift is what later Mac apps
+    // settled on.
+    if ((e.modifiers & cmdKey) && (e.modifiers & shiftKey)) {
+        if (d && (c | 0x20) == 's') d->Save(true);
+        else if (d && (c | 0x20) == 'z') d->Undo(true);
+        return;
+    }
+    if (e.modifiers & cmdKey) {
+        if (c == '=') c = '+';  // the unshifted + key
+        UpdateMenus();
+        DoMenu(MenuKey(c));
+        return;
+    }
+    if (d) d->Key(c);
+}
+
+/// A crosshair over a canvas, the arrow everywhere else.
+static void AdjustCursor(Point where) {
+    WindowRef w;
+    DocWindow *d = FindWindow(where, &w) == inContent && w == FrontWindow() ? DocWindow::From(w) : nullptr;
+    if (d && d->IsOverCanvas(where)) {
+        static CursHandle cross = GetCursor(crossCursor);
+        if (cross) SetCursor(*cross);
+    } else {
+        InitCursor();
+    }
+}
+
+// Apple events: how the Finder opens documents and asks the app to quit.
+
+static pascal OSErr OpenDocuments(const AppleEvent *event, AppleEvent *, long) {
+    AEDescList list;
+    OSErr err = AEGetParamDesc(const_cast<AppleEvent *>(event), keyDirectObject, typeAEList, &list);
+    if (err) return err;
+    long count = 0;
+    AECountItems(&list, &count);
+    for (long i = 1; i <= count; i++) {
+        FSSpec file;
+        AEKeyword keyword;
+        DescType type;
+        Size size;
+        if (AEGetNthPtr(&list, i, typeFSS, &keyword, &type, &file, sizeof file, &size) == noErr) DocWindow::Open(file);
+    }
+    UpdateMenus();
+    AEDisposeDesc(&list);
+    return noErr;
+}
+
+static pascal OSErr OpenApplication(const AppleEvent *, AppleEvent *, long) { return noErr; }
+
+static pascal OSErr QuitApplication(const AppleEvent *, AppleEvent *, long) {
+    return Quit() ? (OSErr)noErr : (OSErr)userCanceledErr;
+}
+
+static void InstallAppleEvents() {
+    AEInstallEventHandler(kCoreEventClass, kAEOpenApplication, NewAEEventHandlerUPP(OpenApplication), 0, false);
+    AEInstallEventHandler(kCoreEventClass, kAEOpenDocuments, NewAEEventHandlerUPP(OpenDocuments), 0, false);
+    AEInstallEventHandler(kCoreEventClass, kAEQuitApplication, NewAEEventHandlerUPP(QuitApplication), 0, false);
+}
+
+int main() {
+#if !TARGET_API_MAC_CARBON
+    // Classic apps set up the Toolbox themselves; Carbon does it for them.
+    MaxApplZone();
+    for (int i = 0; i < 8; i++) MoreMasters();
+    InitGraf(&qd.thePort);
+    InitFonts();
+    InitWindows();
+    InitMenus();
+    TEInit();
+    InitDialogs(NULL);
+#endif
+    InitCursor();
+    FlushEvents(everyEvent, 0);
+
+    SetMenuBar(GetNewMBar(kMenuBar));
+    // Under Aqua, Quit lives in the application menu, which the system provides and which sends
+    // the quit Apple event; File > Quit and the line above it go.
+    if (HasAquaMenus()) {
+        DeleteMenuItem(GetMenuHandle(kFileMenu), kQuitItem);
+        DeleteMenuItem(GetMenuHandle(kFileMenu), kQuitItem - 1);
+    }
+#if !TARGET_API_MAC_CARBON
+    AppendResMenu(GetMenuHandle(kAppleMenu), 'DRVR');
+#endif
+    DrawMenuBar();
+    InstallAppleEvents();
+
+    while (!gQuit) {
+        EventRecord e;
+        bool got = WaitNextEvent(everyEvent, &e, DocWindow::SleepTicks(), NULL);
+        AdjustCursor(e.where);
+        if (got) {
+            switch (e.what) {
+            case mouseDown:
+                HandleMouse(e);
+                break;
+            case keyDown:
+            case autoKey:
+                HandleKey(e);
+                break;
+            case updateEvt:
+                DocWindow::Update((WindowRef)e.message);
+                break;
+            case activateEvt:
+                if (DocWindow *d = DocWindow::From((WindowRef)e.message)) d->Activate(e.modifiers & activeFlag);
+                // The menu bar follows the front window.
+                UpdateMenus();
+                break;
+            case kHighLevelEvent:
+                AEProcessAppleEvent(&e);
+                break;
+            }
+        }
+        DocWindow::Tick();
+    }
+    return 0;
+}

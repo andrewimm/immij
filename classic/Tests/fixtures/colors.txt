@@ -1,0 +1,9 @@
+size 1 1
+transparent 1
+palette - 2
+color 0 0 0
+color 1 128 254
+layer 1 4c617965722031
+frame 100
+flat 0 050c5d1f
+tracing 0

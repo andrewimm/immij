@@ -1,0 +1,216 @@
+/* Immij's resources, compiled by Rez into the app's resource fork.
+   Text here is Mac OS Roman: Rez copies bytes as they are, so anything beyond ASCII is written as
+   an escape, like \0xC9 for the ellipsis. Lines break with \r, the classic Mac's return. */
+#include "Processes.r"
+#include "Menus.r"
+#include "Dialogs.r"
+#include "Finder.r"
+#include "MacTypes.r"
+
+/* Memory, and which events the app takes: Apple events, so the Finder can open documents. */
+resource 'SIZE' (-1) {
+    reserved,
+    acceptSuspendResumeEvents,
+    reserved,
+    canBackground,
+    doesActivateOnFGSwitch,
+    backgroundAndForeground,
+    dontGetFrontClicks,
+    ignoreChildDiedEvents,
+    is32BitCompatible,
+    isHighLevelEventAware,
+    onlyLocalHLEvents,
+    notStationeryAware,
+    dontUseTextEditServices,
+    reserved,
+    reserved,
+    reserved,
+    8 * 1024 * 1024,
+    3 * 1024 * 1024
+};
+
+resource 'MBAR' (128) { { 128, 129, 130, 131, 132, 133, 134 } };
+
+resource 'MENU' (128) {
+    128, textMenuProc, 0x7FFFFFFD, enabled, apple,
+    {
+        "About Immij\0xC9", noIcon, noKey, noMark, plain;
+        "-", noIcon, noKey, noMark, plain
+    }
+};
+
+resource 'MENU' (129) {
+    129, textMenuProc, allEnabled, enabled, "File",
+    {
+        "Open\0xC9", noIcon, "O", noMark, plain;
+        "Close", noIcon, "W", noMark, plain;
+        "-", noIcon, noKey, noMark, plain;
+        "Save", noIcon, "S", noMark, plain;
+        "Save As\0xC9", noIcon, noKey, noMark, plain;
+        "-", noIcon, noKey, noMark, plain;
+        "Quit", noIcon, "Q", noMark, plain
+    }
+};
+
+/* Undo and Redo name the step; Cut, Copy and Paste are for desk accessories until selections. */
+resource 'MENU' (130) {
+    130, textMenuProc, 0x7FFFFFFF, enabled, "Edit",
+    {
+        "Undo", noIcon, "Z", noMark, plain;
+        "Redo", noIcon, noKey, noMark, plain;
+        "-", noIcon, noKey, noMark, plain;
+        "Cut", noIcon, "X", noMark, plain;
+        "Copy", noIcon, "C", noMark, plain;
+        "Paste", noIcon, "V", noMark, plain;
+        "Clear", noIcon, noKey, noMark, plain
+    }
+};
+
+resource 'MENU' (131) {
+    131, textMenuProc, allEnabled, enabled, "View",
+    {
+        "Zoom In", noIcon, "+", noMark, plain;
+        "Zoom Out", noIcon, "-", noMark, plain
+    }
+};
+
+/* The commands, then the front window's layers, top first. */
+resource 'MENU' (132) {
+    132, textMenuProc, allEnabled, enabled, "Layer",
+    {
+        "Add Layer", noIcon, noKey, noMark, plain;
+        "Duplicate Layer", noIcon, "J", noMark, plain;
+        "Merge Down", noIcon, noKey, noMark, plain;
+        "Delete Layer", noIcon, noKey, noMark, plain;
+        "-", noIcon, noKey, noMark, plain;
+        "Rename Layer\0xC9", noIcon, noKey, noMark, plain;
+        "Hide Layer", noIcon, noKey, noMark, plain;
+        "Lock Layer", noIcon, noKey, noMark, plain;
+        "-", noIcon, noKey, noMark, plain
+    }
+};
+
+resource 'MENU' (133) {
+    133, textMenuProc, allEnabled, enabled, "Frame",
+    {
+        "Add Frame", noIcon, noKey, noMark, plain;
+        "Duplicate Frame", noIcon, "D", noMark, plain;
+        "Delete Frame", noIcon, noKey, noMark, plain;
+        "-", noIcon, noKey, noMark, plain;
+        "Duration\0xC9", noIcon, noKey, noMark, plain;
+        "Move Left", noIcon, noKey, noMark, plain;
+        "Move Right", noIcon, noKey, noMark, plain;
+        "-", noIcon, noKey, noMark, plain;
+        "Play", noIcon, noKey, noMark, plain;
+        "Previous Frame", noIcon, noKey, noMark, plain;
+        "Next Frame", noIcon, noKey, noMark, plain
+    }
+};
+
+resource 'MENU' (134) {
+    134, textMenuProc, allEnabled, enabled, "Palette",
+    {
+        "Edit Color\0xC9", noIcon, noKey, noMark, plain;
+        "Add Color", noIcon, noKey, noMark, plain;
+        "Remove Color", noIcon, noKey, noMark, plain;
+        "-", noIcon, noKey, noMark, plain;
+        "Index 0 Is Transparent", noIcon, noKey, noMark, plain
+    }
+};
+
+resource 'DITL' (128, "About") {
+    {
+        {108, 252, 128, 320}, Button { enabled, "OK" },
+        {12, 60, 100, 320}, StaticText { disabled,
+            "Immij for classic Mac OS\r\r"
+            "A pixel art editor where every pixel is a palette index, "
+            "as it might have shipped in 1997." }
+    }
+};
+
+resource 'ALRT' (128, "About") {
+    {60, 60, 200, 392}, 128,
+    { OK, visible, silent; OK, visible, silent; OK, visible, silent; OK, visible, silent },
+    alertPositionMainScreen
+};
+
+/* ^0 is the problem, ^1 what to do about it. */
+resource 'DITL' (129, "Error") {
+    {
+        {100, 252, 120, 320}, Button { enabled, "OK" },
+        {12, 60, 44, 320}, StaticText { disabled, "^0" },
+        {50, 60, 92, 320}, StaticText { disabled, "^1" }
+    }
+};
+
+resource 'ALRT' (129, "Error") {
+    {60, 60, 190, 392}, 129,
+    { OK, visible, sound1; OK, visible, sound1; OK, visible, sound1; OK, visible, sound1 },
+    alertPositionMainScreen
+};
+
+/* Asked before closing a window with changes. ^0 is the window's name. */
+resource 'DITL' (130, "Save Changes") {
+    {
+        {100, 262, 120, 330}, Button { enabled, "Save" },
+        {100, 184, 120, 252}, Button { enabled, "Cancel" },
+        {100, 60, 120, 150}, Button { enabled, "Don't Save" },
+        {12, 60, 60, 330}, StaticText { disabled, "Save changes to \"^0\" before closing?" }
+    }
+};
+
+resource 'ALRT' (130, "Save Changes") {
+    {60, 60, 190, 402}, 130,
+    { OK, visible, silent; OK, visible, silent; OK, visible, silent; OK, visible, silent },
+    alertPositionMainScreen
+};
+
+/* Asking for a layer's name: item 4 is the text. */
+resource 'DLOG' (131, "Rename Layer") {
+    {80, 80, 176, 400}, movableDBoxProc, visible, noGoAway, 0, 131, "Rename Layer", alertPositionMainScreen
+};
+
+resource 'DITL' (131, "Rename Layer") {
+    {
+        {62, 230, 82, 300}, Button { enabled, "Rename" },
+        {62, 146, 82, 216}, Button { enabled, "Cancel" },
+        {16, 14, 32, 64}, StaticText { disabled, "Name:" },
+        {16, 70, 32, 300}, EditText { enabled, "" }
+    }
+};
+
+/* A frame's duration: item 4 is the milliseconds, item 6 applies it to every frame. */
+resource 'DLOG' (132, "Frame Duration") {
+    {80, 80, 196, 360}, movableDBoxProc, visible, noGoAway, 0, 132, "Frame Duration", alertPositionMainScreen
+};
+
+resource 'DITL' (132, "Frame Duration") {
+    {
+        {82, 190, 102, 260}, Button { enabled, "OK" },
+        {82, 106, 102, 176}, Button { enabled, "Cancel" },
+        {16, 14, 32, 78}, StaticText { disabled, "Duration:" },
+        {16, 84, 32, 144}, EditText { enabled, "" },
+        {16, 152, 32, 260}, StaticText { disabled, "milliseconds" },
+        {46, 84, 64, 260}, CheckBox { enabled, "Apply to all frames" }
+    }
+};
+
+/* The Finder: which icons are Immij's and its documents', and who owns them. */
+type 'IMMJ' as 'STR ';
+resource 'IMMJ' (0, "Owner") { "Immij 1.0" };
+
+resource 'BNDL' (128) {
+    'IMMJ', 0,
+    {
+        'ICN#', { 0, 128; 1, 129 },
+        'FREF', { 0, 128; 1, 129 }
+    }
+};
+
+resource 'FREF' (128) { 'APPL', 0, "" };
+resource 'FREF' (129) { 'IMJd', 1, "" };
+
+resource 'vers' (1) {
+    0x01, 0x00, release, 0x00, verUS, "1.0",
+    "1.0, \0xA9 Immij. A pixel art editor for classic Mac OS."
+};

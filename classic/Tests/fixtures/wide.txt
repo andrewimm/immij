@@ -1,0 +1,32 @@
+size 4096 3
+transparent 1
+palette 496d6d696a203234 24
+color 0 0 0
+color 20 18 29
+color 58 53 71
+color 107 101 121
+color 163 157 171
+color 216 211 214
+color 251 247 239
+color 90 26 51
+color 163 43 59
+color 222 82 70
+color 244 147 90
+color 251 208 122
+color 23 58 52
+color 36 105 74
+color 79 160 90
+color 165 207 107
+color 27 37 88
+color 43 85 165
+color 63 151 214
+color 139 221 232
+color 69 32 99
+color 138 63 151
+color 210 115 174
+color 245 191 193
+layer 1 4c617965722031
+frame 100
+cel 0 0 ff2a6df6
+flat 0 ff2a6df6
+tracing 0

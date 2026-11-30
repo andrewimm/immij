@@ -1,0 +1,11 @@
+one-pixel exact
+sample exact
+timing exact
+unicode exact
+tiles exact
+wide exact
+picture exact
+stale canonical
+unknown-chunk exact
+many exact
+colors canonical
