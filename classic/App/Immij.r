@@ -1,6 +1,6 @@
 /* Immij's resources, compiled by Rez into the app's resource fork.
    Text here is Mac OS Roman: Rez copies bytes as they are, so anything beyond ASCII is written as
-   an escape, like \0xC9 for the ellipsis. */
+   an escape, like \0xC9 for the ellipsis. Lines break with \r, the classic Mac's return. */
 #include "Processes.r"
 #include "Menus.r"
 #include "Dialogs.r"
@@ -122,9 +122,9 @@ resource 'DITL' (128, "About") {
     {
         {108, 252, 128, 320}, Button { enabled, "OK" },
         {12, 60, 100, 320}, StaticText { disabled,
-            "Immij for classic Mac OS\n\n"
-            "A palette-indexed pixel art editor, as it might have been in 1997. "
-            "Opens and saves the .imj files modern Immij reads and writes." }
+            "Immij for classic Mac OS\r\r"
+            "A pixel art editor where every pixel is a palette index, "
+            "as it might have shipped in 1997." }
     }
 };
 
