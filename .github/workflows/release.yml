@@ -26,7 +26,7 @@ jobs:
     # the digest of :latest.
     container: ghcr.io/autc04/retro68@sha256:96ae710e8c80ac92a90da19598115a572ed6a50143b713ef7444fadc0ea0fef9
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
       - name: Check the tag matches the version
@@ -38,7 +38,7 @@ jobs:
         run: command -v python3 || { apt-get update && apt-get install -y --no-install-recommends python3; }
       - name: Build the disks and BinHex files
         run: classic/release.sh "$VERSION"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: classic
           path: |
@@ -50,10 +50,10 @@ jobs:
     needs: classic
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: classic
           path: classic
