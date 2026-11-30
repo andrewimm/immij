@@ -1,0 +1,77 @@
+# Builds the classic Mac downloads and makes a draft release for a version tag. Bump
+# MARKETING_VERSION in project.yml, push a matching tag (v0.4 for "0.4"), then edit the draft's
+# notes and publish it. Run it by hand to rebuild an existing tag's downloads.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag to build, such as v0.4
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  classic:
+    name: Classic Mac OS, built with Retro68
+    runs-on: ubuntu-latest
+    # Retro68's own image, pinned so a release builds the same way each time. To update, take
+    # the digest of :latest.
+    container: ghcr.io/autc04/retro68@sha256:96ae710e8c80ac92a90da19598115a572ed6a50143b713ef7444fadc0ea0fef9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - name: Check the tag matches the version
+        run: |
+          version="${TAG#v}"
+          grep -q "MARKETING_VERSION: \"$version\"" project.yml || { echo "$TAG doesn't match MARKETING_VERSION in project.yml"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Python, for the build's Finder flag script
+        run: command -v python3 || { apt-get update && apt-get install -y --no-install-recommends python3; }
+      - name: Build the disks and BinHex files
+        run: classic/release.sh "$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: classic
+          path: |
+            classic/dist/
+            classic/build/app-carbon/Immij.bin
+
+  release:
+    name: Tiger disk image, then the draft release
+    needs: classic
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: classic
+          path: classic
+      - name: The classic core's tests
+        run: classic/Tests/run.sh
+      - name: Build the Tiger disk image
+        run: classic/release-tiger.sh "${TAG#v}"
+      - name: Checksums
+        working-directory: classic/dist
+        run: shasum -a 256 * > SHA256SUMS
+      - name: Draft the release, or update its downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${TAG#v}"
+          sed "s/{{VERSION}}/$version/g" classic/RELEASE.md > "$RUNNER_TEMP/notes.md"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" classic/dist/* --clobber
+          else
+            gh release create "$TAG" classic/dist/* --draft --title "Immij $version" --notes-file "$RUNNER_TEMP/notes.md"
+          fi

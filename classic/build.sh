@@ -4,6 +4,32 @@
 set -e
 cd "$(dirname "$0")"
 T=/Retro68-build/toolchain
+
+# The version, for the Finder's Get Info: IMMIJ_VERSION as release.sh passes it, such as 0.4 or
+# 0.4.1, or a development build without one. 'vers' keeps the major version in BCD, then the
+# minor and bug-fix versions a nibble each.
+mkdir -p build
+version=${IMMIJ_VERSION:-}
+if [[ $version =~ ^([0-9]{1,2})\.([0-9])(\.([0-9]))?$ ]]; then
+    numbers="0x$(printf %02d "${BASH_REMATCH[1]}"), 0x${BASH_REMATCH[2]}${BASH_REMATCH[4]:-0}, release"
+else
+    [ -n "$version" ] && { echo "IMMIJ_VERSION must look like 0.4 or 0.4.1, not $version"; exit 1; }
+    version=dev numbers="0x00, 0x00, development"
+fi
+cat > build/Version.r.new <<VERS
+#include "MacTypes.r"
+
+resource 'vers' (1) {
+    $numbers, 0x00, verUS, "$version",
+    "$version, \\0xA9 Immij. A pixel art editor for classic Mac OS."
+};
+resource 'vers' (2) {
+    $numbers, 0x00, verUS, "$version", "Immij $version"
+};
+VERS
+# Rewritten only when it changes, so an unchanged version doesn't rebuild the resources.
+cmp -s build/Version.r.new build/Version.r && rm build/Version.r.new || mv build/Version.r.new build/Version.r
+
 for target in m68k:m68k-apple-macos/cmake/retro68 ppc:powerpc-apple-macos/cmake/retroppc carbon:powerpc-apple-macos/cmake/retrocarbon; do
     name=${target%%:*}
     cmake -S App -B build/app-$name -DCMAKE_TOOLCHAIN_FILE=$T/${target#*:}.toolchain.cmake -DCMAKE_BUILD_TYPE=Release > build/app-$name.log 2>&1 || { tail -20 build/app-$name.log; exit 1; }

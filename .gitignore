@@ -31,3 +31,6 @@ Immij.xcodeproj/
 *.p8
 *.mobileprovision
 *.provisionprofile
+
+# Release downloads, made by classic/release.sh
+/classic/dist/

@@ -160,7 +160,9 @@ Picker, swaps in GIMP and JASC palettes from the web of today, keeps a library o
 new sprites, and has layers, a timeline and playback. Documents are `.imj` files, a format
 designed as if Immij had shipped on a floppy in 1997 and has been quietly growing ever since. The
 tests make the classic app save files byte for byte the same as the modern Swift code does. The
-68k build fits on a floppy with room left over for your screensaver.
+68k build fits on a floppy with room left over for your screensaver. Get them from [Releases](https://github.com/andrewimm/immij/releases):
+disk images for emulators, BlueSCSI and CDs, a floppy, BinHex for StuffIt Expander, and a disk
+image for Tiger.
 
 <p align="center">
   <img width="640" height="480" src=".github/classic-finder.png"

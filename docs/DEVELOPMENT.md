@@ -16,6 +16,7 @@ Tests, builds, checks and installs to `/Applications`, or upgrades what's there.
 first. The previous version goes to the Trash, so putting it back undoes an upgrade.
 
 For a release, bump `MARKETING_VERSION` in `project.yml`; the build number is stamped for you.
+The classic apps take their version from it too (see Releases, below).
 When the file format changes, bump `SpriteFile.currentVersion` and keep reading older versions:
 an older app refuses a newer document rather than damaging it.
 
@@ -90,6 +91,21 @@ The single-file `.imj` format, shared with the classic Mac OS version, is specif
   256-color palettes and in black and white, and writes them to `classic/App/FinderIcons.r`.
 - `classic/Emulator/` runs the builds on Mac OS 9 in QEMU and tests them through the real mouse;
   see its README.
+
+### Releases
+
+Push a tag matching `MARKETING_VERSION`, such as `v0.4`, and `.github/workflows/release.yml`
+builds the classic downloads and makes a draft release with them. Write its "What's new", then
+publish. The notes come from `classic/RELEASE.md`.
+
+- `classic/release.sh <version>` builds with Retro68 and makes `classic/dist/`: a disk with all
+  three apps, a 1.44 MB floppy with the 68k and PowerPC apps, and each app as BinHex. Each disk
+  has a SimpleText Read Me (`classic/ReadMe.txt`), the samples and a palette.
+- `classic/release-tiger.sh <version>` runs on a Mac afterwards and makes the Mac OS X disk image:
+  HFS+, an Apple partition map and zlib, since Tiger reads nothing newer.
+
+A classic Mac can't reach GitHub over today's TLS, and a bare app would lose its resource fork
+on the way, so every download is a disk or an archive that carries forks and Finder types.
 
 The tests read files the Swift core wrote, in `classic/Tests/fixtures/`, and must read each the
 way Swift does: the same art, the same verdict on every broken file, the same bytes when saved.

@@ -299,10 +299,7 @@ resource 'BNDL' (128) {
 resource 'FREF' (128) { 'APPL', 0, "" };
 resource 'FREF' (129) { 'IMJd', 1, "" };
 
-resource 'vers' (1) {
-    0x01, 0x00, release, 0x00, verUS, "1.0",
-    "1.0, \0xA9 Immij. A pixel art editor for classic Mac OS."
-};
+/* The 'vers' resources are in build/Version.r, which build.sh writes from IMMIJ_VERSION. */
 
 /* A new sprite: items 4 and 6 are its size, 9 the palette pop-up. */
 resource 'DLOG' (133, "New Sprite") {
