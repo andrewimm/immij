@@ -119,7 +119,7 @@ static void TestFixtures() {
         CHECK(ReadIMJ(saved.data(), saved.size(), back, kSwiftLimit) == kIMJOK && Describe(back) == expected, "%s: doesn't survive a save", name.c_str());
         files++;
     }
-    CHECK(files == 10, "expected 10 fixtures, found %d", files);
+    CHECK(files == 11, "expected 11 fixtures, found %d", files);
 }
 
 /// One file per rule in the spec: C++ must reach the same verdict as Swift, down to the kind of error.
@@ -262,7 +262,7 @@ static void TestHostileFiles() {
         return (size_t)((rng >> 33) % (n ? n : 1));
     };
     int read = 0, total = 0;
-    for (const char *name : {"one-pixel", "sample", "timing", "unicode", "tiles", "wide", "picture", "stale", "unknown-chunk", "colors"}) {
+    for (const char *name : {"one-pixel", "sample", "timing", "unicode", "tiles", "wide", "picture", "stale", "unknown-chunk", "colors", "many"}) {
         Bytes good = Load(std::string(name) + ".imj");
         for (size_t n = 0; n < good.size(); n += 1 + good.size() / 200) {
             Document d;

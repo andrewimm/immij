@@ -1232,6 +1232,22 @@ func expectedRGBA(_ b: IndexedBitmap, _ p: Palette) -> [UInt8] {
         out.append(("stale", t.form(stale), false))
         // A chunk from the future, odd-sized so it's padded: must survive a save.
         out.append(("unknown-chunk", t.form(t.chunks(IMJ.encode(s[4])) + [("ZZZZ", [1, 2, 3])]), true))
+        // More than fits: 256 colors, 20 layers, 30 frames, each layer a band of stripes.
+        var many = Sprite(size: PixelSize(160, 120), palette: Palette(name: "Many", colors: (0..<256).map {
+            RGB(UInt8($0), UInt8(255 - $0), UInt8(($0 * 7) % 256))
+        }))
+        for _ in 0..<19 { many.addLayer() }
+        for f in 0..<29 { many.addFrame(after: f, duplicating: false) }
+        for (li, l) in many.layers.enumerated() {
+            for f in [li % 30, (li * 7 + 3) % 30] {
+                let pixels = (0..<(160 * 120)).map { i -> UInt8 in
+                    let x = i % 160, y = i / 160
+                    return y / 6 == li ? UInt8(1 + (x / 4 + li * 13 + f) % 255) : 0
+                }
+                many.setCel(IndexedBitmap(size: many.size, pixels: pixels), for: CelKey(layer: l.id, frame: many.frames[f].id))
+            }
+        }
+        out.append(("many", IMJ.encode(many), true))
         // 16-bit colors another tool wrote: they round, so saving changes the bytes.
         var colors = t.chunks(IMJ.encode(Sprite(size: PixelSize(1, 1), palette: Palette(name: "", colors: [RGB(0, 0, 0), RGB(0, 0, 0)]))))
         colors[colors.firstIndex { $0.id == "CLUT" }!].body = [0, 0, 2, 0, 0, 0, 0, 0, 0, 0x00, 0xFF, 0x80, 0x80, 0xFF, 0x00]
@@ -1556,8 +1572,52 @@ func expectedRGBA(_ b: IndexedBitmap, _ p: Palette) -> [UInt8] {
         return out.joined(separator: "\n") + "\n"
     }
 
+    /// Palette edits: colors changed, added, removed (pixels go to the nearest color) and
+    /// reordered (pixels follow), and index 0's transparency.
+    static func palette() -> String {
+        var r = DrawingFixtures.RNG(state: 1984)
+        var out = ["# file op args... = fnv of the .imj after the op; see TestEditor.cpp"]
+        let s = IMJTests().samples()
+        for (file, start) in [("sample", s[1]), ("tiles", s[4]), ("picture", s[6])] {
+            var sprite = start
+            out.append("file \(file)")
+            for _ in 0..<120 {
+                let n = sprite.palette.count
+                var line: String
+                switch r.next(5) {
+                case 0:
+                    let i = r.next(n), c = RGB(UInt8(r.next(256)), UInt8(r.next(256)), UInt8(r.next(256)))
+                    line = "color \(i) \(c.r) \(c.g) \(c.b)"
+                    sprite.palette[i] = c
+                case 1:
+                    guard n < Palette.maxCount else { continue }
+                    let from = r.next(n)
+                    line = "addcolor \(from)"
+                    sprite.palette.append(sprite.palette[from])
+                case 2:
+                    guard n > 2 else { continue }
+                    let i = r.range(1, n - 1)
+                    line = "removecolor \(i)"
+                    sprite.removeColor(at: i)
+                case 3:
+                    guard n > 2 else { continue }
+                    let from = r.range(1, n - 1), to = r.range(1, n - 1)
+                    guard from != to else { continue }
+                    line = "movecolor \(from) \(to)"
+                    sprite.moveColor(from: from, to: to)
+                default:
+                    let on = r.next(2) == 1
+                    line = "transparent \(on ? 1 : 0)"
+                    sprite.isIndexZeroTransparent = on
+                }
+                out.append("\(line) = \(IMJFixtures.fnv([UInt8](IMJ.encode(sprite))))")
+            }
+        }
+        return out.joined(separator: "\n") + "\n"
+    }
+
     @Test func structureFixturesAreCurrent() throws {
-        for (name, text) in [("structure.txt", Self.structure()), ("macroman.txt", Self.macRoman())] {
+        for (name, text) in [("structure.txt", Self.structure()), ("macroman.txt", Self.macRoman()), ("palette.txt", Self.palette())] {
             let url = IMJFixtures.folder.appending(path: name), data = Data(text.utf8)
             if ProcessInfo.processInfo.environment["IMMIJ_WRITE_FIXTURES"] != nil { try data.write(to: url) }
             #expect(try Data(contentsOf: url) == data, "\(name) is out of date: run with IMMIJ_WRITE_FIXTURES=1")

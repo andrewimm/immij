@@ -11,7 +11,7 @@ enum Tool { kPencil, kEraser, kFill, kEyedropper, kToolCount };
 
 /// One reversible piece of a step.
 struct Op {
-    enum Kind { kPixels, kInsertLayer, kRemoveLayer, kMoveLayer, kLayerInfo, kInsertFrame, kRemoveFrame, kMoveFrame, kDuration } kind;
+    enum Kind { kPixels, kInsertLayer, kRemoveLayer, kMoveLayer, kLayerInfo, kInsertFrame, kRemoveFrame, kMoveFrame, kDuration, kColors, kTiles } kind;
     int a = 0, b = 0;      // layer or frame indices; for moves, from and to
     PixelRect rect;        // kPixels, in cel `a` of frame `b`
     Bytes before, after;   // kPixels
@@ -19,6 +19,9 @@ struct Op {
     Layer info[2];         // kLayerInfo: flags and names, before and after
     Frame frame[2];        // kDuration before and after; kInsertFrame, kRemoveFrame: the frame
     std::vector<Cel> column;  // kInsertFrame, kRemoveFrame: each layer's cel
+    std::vector<Color> colors[2];  // kColors before and after, with index 0's transparency
+    bool transparent[2] = {true, true};
+    std::vector<immij::Bytes> tiles[2];  // kTiles before and after
     size_t Size() const;
 };
 
@@ -71,6 +74,17 @@ public:
     void SetDuration(int frame, int ms);
     void SetDurationForAll(int ms);
 
+    // The palette. Removing and reordering colors renumber pixels so the art looks the same.
+    void SetColor(int index, Color c);
+    /// Adds a copy of the drawing color and makes it the drawing color.
+    void AddColor();
+    bool CanRemoveColor(int index) const { return index > 0 && index < (int)doc.colors.size() && doc.colors.size() > 2; }
+    /// Its pixels take the nearest remaining color.
+    void RemoveColor(int index);
+    /// Colors 1 and up; `to` is the color's final index.
+    void MoveColor(int from, int to);
+    void SetIndexZeroTransparent(bool on);
+
     bool CanUndo() const { return undone < history.size(); }
     bool CanRedo() const { return undone > 0; }
     const char *UndoName() const { return CanUndo() ? history[history.size() - 1 - undone].name : ""; }
@@ -101,6 +115,8 @@ private:
     /// The pixels of a cel that differ from `base`, as an op; false if none do.
     bool PixelOp(int layer, int frame, const Bytes &base, PixelRect within, Op &op);
     void Commit(const char *name);
+    /// Ops that renumber every pixel through `table`, then set the palette to `colors`.
+    std::vector<Op> Remap(const uint8_t table[256], const std::vector<Color> &colors);
     /// Does the step's ops and records it, choosing `layerAfter` and `frameAfter`.
     void Do(const char *name, std::vector<Op> ops, int layerAfter, int frameAfter);
     void Record(Step step);

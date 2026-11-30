@@ -7,5 +7,5 @@ set(CMAKE_CXX_STANDARD 17)
 add_application(Immij
     Main.cpp DocWindow.cpp Files.cpp
     ../Core/Document.cpp ../Core/IMJ.cpp ../Core/Drawing.cpp ../Core/Editor.cpp ../Core/MacRoman.cpp
-    Immij.r
+    Immij.r FinderIcons.r
     CREATOR "IMMJ")

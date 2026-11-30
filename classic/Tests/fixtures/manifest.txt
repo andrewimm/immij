@@ -7,4 +7,5 @@ wide exact
 picture exact
 stale canonical
 unknown-chunk exact
+many exact
 colors canonical

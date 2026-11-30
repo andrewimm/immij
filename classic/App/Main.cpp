@@ -7,13 +7,14 @@
 #include "Files.h"
 #include <string.h>
 
-enum { kMenuBar = 128, kAppleMenu = 128, kFileMenu = 129, kEditMenu = 130, kViewMenu = 131, kLayerMenu = 132, kFrameMenu = 133 };
+enum { kMenuBar = 128, kAppleMenu = 128, kFileMenu = 129, kEditMenu = 130, kViewMenu = 131, kLayerMenu = 132, kFrameMenu = 133, kPaletteMenu = 134 };
 enum { kAboutItem = 1 };
 enum { kOpenItem = 1, kCloseItem = 2, kSaveItem = 4, kSaveAsItem = 5, kQuitItem = 7 };
 enum { kUndoItem = 1, kRedoItem = 2 };
 enum { kZoomInItem = 1, kZoomOutItem = 2 };
 enum { kAddLayerItem = 1, kDuplicateLayerItem, kMergeDownItem, kDeleteLayerItem, kRenameLayerItem = 6, kHideLayerItem, kLockLayerItem,
        kLayerListStart = 10 };
+enum { kEditColorItem = 1, kAddColorItem, kRemoveColorItem, kTransparentItem = 5 };
 enum { kAddFrameItem = 1, kDuplicateFrameItem, kDeleteFrameItem, kDurationItem = 5, kMoveLeftItem, kMoveRightItem, kPlayItem = 9,
        kPreviousItem, kNextItem };
 enum { kAboutAlert = 128 };
@@ -45,8 +46,12 @@ static void UpdateMenus() {
     for (short item : {kZoomInItem, kZoomOutItem}) Enable(kViewMenu, item, d);
     Enable(kFrameMenu, 0, d);
     Enable(kLayerMenu, 0, d);
+    Enable(kPaletteMenu, 0, d);
     if (d) {
         immij::Editor &e = d->Edits();
+        Enable(kPaletteMenu, kAddColorItem, e.doc.colors.size() < 256);
+        Enable(kPaletteMenu, kRemoveColorItem, e.CanRemoveColor(e.foreground));
+        CheckMenuItem(GetMenuHandle(kPaletteMenu), kTransparentItem, e.doc.isIndexZeroTransparent);
         Enable(kLayerMenu, kMergeDownItem, e.CanMergeDown());
         Enable(kLayerMenu, kDeleteLayerItem, e.CanDeleteLayer());
         const immij::Layer &l = e.doc.layers[e.layer];
@@ -177,7 +182,9 @@ static void HandleMouse(const EventRecord &e) {
         BitMap screen;
         GetQDGlobalsScreenBits(&screen);
         Rect limits;
-        SetRect(&limits, 420, 300, screen.bounds.right, screen.bounds.bottom);
+        short minWidth, minHeight;
+        DocWindow::MinimumSize(&minWidth, &minHeight);
+        SetRect(&limits, minWidth, minHeight, screen.bounds.right, screen.bounds.bottom);
         long size = GrowWindow(window, e.where, &limits);
         if (size && d) {
             SizeWindow(window, (short)(size & 0xFFFF), (short)(size >> 16), true);

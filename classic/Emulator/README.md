@@ -30,6 +30,10 @@ installer or a disk with Mac OS on it.
   `open_sample` opens a sample by watching the screen at each step; under Carbon, Navigation
   Services starts on the Desktop, so pass `('imm', 'sam')` as the path.
 - `drawtest.py` draws with every tool in an open Sprout window and checks each result.
+- `all.sh <app> [carbon]` boots once and runs every test below against one build.
+- `scrolltest.py` scrolls the canvas, palette, layer list and frame strip of a sprite that
+  overflows them all, and edits the palette: adding, removing, reordering, the Color Picker and
+  index 0's transparency.
 - `paneltest.py` uses the layers panel and the timeline: hiding, choosing, adding, renaming,
   reordering and deleting layers; stepping, adding, duplicating, deleting, timing, reordering
   and playing frames.

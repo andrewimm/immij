@@ -247,8 +247,8 @@ static Bytes Hex(const std::string &h) {
 
 /// Swift's layer and frame edits, replayed: the file must match after every one, and undoing
 /// them all must give back the original, byte for byte.
-static void TestStructureMatchesSwift() {
-    std::string text((const char *)Load("structure.txt").data(), Load("structure.txt").size());
+static void TestStructureMatchesSwift(const char *fixture) {
+    std::string text((const char *)Load(fixture).data(), Load(fixture).size());
     size_t at = 0;
     Editor *e = nullptr;
     Bytes original;
@@ -296,6 +296,14 @@ static void TestStructureMatchesSwift() {
         else if (!strcmp(op, "moveframe")) e->MoveFrame(a, b);
         else if (!strcmp(op, "duration")) e->SetDuration(a, b);
         else if (!strcmp(op, "durationall")) e->SetDurationForAll(a);
+        else if (!strcmp(op, "color")) {
+            int r, g, bl;
+            sscanf(line.c_str(), "%*s %d %d %d %d", &a, &r, &g, &bl);
+            e->SetColor(a, Color{(uint8_t)r, (uint8_t)g, (uint8_t)bl});
+        } else if (!strcmp(op, "addcolor")) e->foreground = a, e->AddColor();
+        else if (!strcmp(op, "removecolor")) e->RemoveColor(a);
+        else if (!strcmp(op, "movecolor")) e->MoveColor(a, b);
+        else if (!strcmp(op, "transparent")) e->SetIndexZeroTransparent(a);
         else CHECK(false, "unknown op %s", op);
         (void)before;
         Bytes file = WriteIMJ(e->doc);
@@ -303,7 +311,7 @@ static void TestStructureMatchesSwift() {
         steps++;
     }
     finish();
-    CHECK(steps > 350, "only %d steps", steps);
+    CHECK(steps > 300, "%s: only %d steps", fixture, steps);
 }
 
 /// Each command chooses the layer and frame the modern app would, and undo restores the choice.
@@ -366,9 +374,32 @@ static void TestPixelAt() {
     }
 }
 
+/// The drawing color follows palette edits as in the modern app.
+static void TestPaletteChoices() {
+    Editor e(Blank(4, 4, 1, 1));  // six colors
+    e.foreground = 2;
+    e.AddColor();
+    CHECK(e.foreground == 6 && e.doc.colors[6].r == e.doc.colors[2].r, "a new color copies the drawing color and becomes it");
+    e.MoveColor(6, 1);
+    CHECK(e.foreground == 1, "a moved drawing color stays the drawing color");
+    e.foreground = 6, e.background = 6;
+    e.RemoveColor(6);
+    CHECK(e.foreground == 5 && e.background == 0, "removing the last color moves the choices back in range");
+    CHECK(!e.CanRemoveColor(0), "color 0 stays");
+    while (e.doc.colors.size() < 256) e.AddColor();
+    unsigned long count = e.changeCount;
+    e.AddColor();
+    CHECK(e.refusal && e.changeCount == count, "a palette holds 256 colors");
+    Editor two(Blank(4, 4, 1, 1));
+    while (two.doc.colors.size() > 2) two.RemoveColor(1);
+    CHECK(!two.CanRemoveColor(1), "a palette keeps at least two colors");
+}
+
 void RunEditorTests() {
+    TestPaletteChoices();
     TestPixelAt();
-    TestStructureMatchesSwift();
+    TestStructureMatchesSwift("structure.txt");
+    TestStructureMatchesSwift("palette.txt");
     TestStructureSelection();
     TestStrokesMatchTheWholeStrokeRule();
     TestUndoRestoresExactly();

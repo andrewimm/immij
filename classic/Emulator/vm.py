@@ -185,6 +185,52 @@ def open_sample(prefix, path=('sam',), dialog_open=False):
         key('ret')
         settle(before)
 
+# Where things are in a document window, from the layout constants in DocWindow.cpp.
+
+class Window:
+    """Where things are in a document window, from the layout constants in DocWindow.cpp."""
+    def __init__(self, width, height, left=12, top=48):
+        self.l, self.t, self.r, self.b = left, top, left + width, top + height
+        self.panel = self.r - 160
+        self.caption = self.b - 16
+        self.timeline = (self.l + 129, self.caption - 96, self.panel - 1, self.caption)
+        self.frame = (self.l + 129, self.t, self.panel - 1, self.caption - 96 - 1)
+    def palette_arrow(self, down):
+        top, fit = self.t + 115, (self.caption - 24 - 116 - self.t) // 12
+        return (self.l + 116, top + fit * 12 - 6) if down else (self.l + 116, top + 8)
+    def swatch(self, i, first_row=0):
+        return (self.l + 8 + (i % 8) * 12 + 6, self.t + 116 + (i // 8 - first_row) * 12 + 6)
+    def layers_arrow(self):
+        fit = (self.caption - 24 - 24 - self.t) // 24
+        return (self.r - 12, self.t + 23 + fit * 24 - 6)
+    def row(self, i):
+        return self.t + 24 + i * 24 + 12
+    def frames_arrow(self):
+        return (self.timeline[2] - 7, self.timeline[3] - 8)
+    def cell(self, i):
+        return (self.timeline[0] + 6 + i * 44 + 17, self.timeline[1] + 28 + 17)
+    def cell_box(self, i):
+        x, y = self.cell(i)
+        return (x - 12, y - 12, x + 12, y + 12)
+    def canvas_box(self):
+        return (self.frame[0] + 2, self.frame[1] + 2, self.frame[2] - 18, self.frame[3] - 18)
+    def hbar_page(self):
+        return (self.frame[2] - 40, self.frame[3] - 7)
+    def vbar_page(self):
+        return (self.frame[2] - 7, self.frame[3] - 40)
+    def palette_button(self, i):
+        return (self.l + 8 + i * 26 + 11, self.caption - 24 + 2 + 9)
+
+def window_for(width, height, colors, screen=(640, 480), left=12, top=48):
+    """The size DocWindow::Open gives a sprite's window."""
+    max_w, max_h = screen[0] - left - 8, screen[1] - top - 8
+    chrome_w, chrome_h = 128 + 160 + 2 + 16 + 16, 16 + 96 + 1 + 16 + 16
+    zoom = next((z for z in (32, 24, 16, 12, 8, 6, 4, 3, 2, 1) if width * z + chrome_w <= max_w and height * z + chrome_h <= max_h), 1)
+    w, h = width * zoom + chrome_w, height * zoom + chrome_h
+    h = max(h, 116 + (colors + 7) // 8 * 12 + 24 + 16 + 4)
+    w, h = max(w, 300 + 128 + 160), max(h, 116 + 48 + 24 + 16 + 8)
+    return Window(min(w, max_w), min(h, max_h))
+
 if __name__ == '__main__':
     img = screen()
     print(find_arrow(img))

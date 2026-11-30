@@ -8,12 +8,13 @@ using namespace immij;
 
 constexpr short kCaption = 16, kGrowBox = 15, kChecker = 8;
 // The sidebar: tools in a row, the two colors, the brush size, then the palette.
-constexpr short kSidebar = 112, kToolSize = 24, kToolsTop = 8, kWellsTop = 42, kWellSize = 22;
+constexpr short kSidebar = 128, kToolSize = 24, kToolsTop = 8, kWellsTop = 42, kWellSize = 22;
 constexpr short kBrushTop = 90, kSwatch = 12, kSwatchColumns = 8, kPaletteTop = 116, kInset = 8;
 // The layers panel on the right and the timeline along the bottom, as in the modern app.
 constexpr short kLayers = 160, kLayerRow = 24, kLayersTop = 24, kPanelButtons = 24, kThumb = 18;
-constexpr short kTimeline = 80, kCell = 44, kCellThumb = 34, kControls = 26;
+constexpr short kMinTimeline = 300, kTimeline = 96, kCell = 44, kCellThumb = 34, kControls = 26, kBar = 16;
 enum { kRenameDialog = 131, kDurationDialog = 132 };
+enum { kScrollBarProc = 16 };
 
 // Small buttons for the panels, 12 × 12.
 enum Glyph { kAddGlyph, kDuplicateGlyph, kMergeGlyph, kDeleteGlyph, kPreviousGlyph, kPlayGlyph, kStopGlyph, kNextGlyph, kEyeGlyph, kLockGlyph, kGlyphCount };
@@ -51,6 +52,10 @@ static const char *const kIcons[kToolCount][16] = {
 static const char kToolKeys[kToolCount] = {'b', 'e', 'g', 'i'};
 
 DocWindow *DocWindow::windows = nullptr;
+DocWindow *DocWindow::tracking = nullptr;
+
+static void DrawButton(const Rect &r, Glyph g, bool enabled);
+static void TimelineButton(const Rect &t, int i, Rect &r);
 
 DocWindow *DocWindow::From(WindowRef w) {
     for (DocWindow *d = windows; d; d = d->next)
@@ -65,6 +70,11 @@ void DocWindow::Update(WindowRef w) {
 }
 
 DocWindow *DocWindow::Front() { return From(FrontWindow()); }
+
+void DocWindow::MinimumSize(short *width, short *height) {
+    *width = kMinTimeline + kSidebar + kLayers;
+    *height = kPaletteTop + 4 * kSwatch + kPanelButtons + kCaption + 8;
+}
 
 static bool SameFile(const FSSpec &a, const FSSpec &b) {
     return a.vRefNum == b.vRefNum && a.parID == b.parID && EqualString(a.name, b.name, false, true);
@@ -126,26 +136,31 @@ DocWindow *DocWindow::Open(const FSSpec &spec) {
         return nullptr;
     }
 
-    // The largest zoom at which the whole sprite fits on the screen beside the sidebar.
-    BitMap screen;
-    GetQDGlobalsScreenBits(&screen);
-    int room = screen.bounds.right - screen.bounds.left - 64 - kSidebar - kLayers,
-        roomDown = screen.bounds.bottom - screen.bounds.top - GetMBarHeight() - 80 - kCaption - kTimeline;
-    for (int i = kZoomCount - 1; i >= 0; i--) {
-        d->zoom = kZooms[i];
-        if (sprite.width * d->zoom <= room && sprite.height * d->zoom <= roomDown) break;
-    }
-    int width = sprite.width * d->zoom + 32 + kSidebar + kLayers, height = sprite.height * d->zoom + 32 + kCaption + kTimeline;
-    int sidebarHeight = kPaletteTop + PaletteRows((int)sprite.colors.size()) * kSwatch + kInset + kCaption;
-    if (width < 240 + kSidebar + kLayers) width = 240 + kSidebar + kLayers;
-    if (height < sidebarHeight) height = sidebarHeight;
-    if (width > room + kSidebar + kLayers) width = room + kSidebar + kLayers;
-    if (height > roomDown + kCaption + kTimeline) height = roomDown + kCaption + kTimeline;
-    Rect bounds;
     // Stagger new windows so each is seen.
     int count = 0;
     for (DocWindow *w = windows; w; w = w->next) count++;
     short left = 12 + 20 * (count % 8), top = GetMBarHeight() + 28 + 20 * (count % 8);
+    // The largest zoom at which the sprite and every panel fit on the screen.
+    BitMap screen;
+    GetQDGlobalsScreenBits(&screen);
+    int maxWidth = screen.bounds.right - left - 8, maxHeight = screen.bounds.bottom - top - 8;
+    int chromeWidth = kSidebar + kLayers + 2 + kBar + 16, chromeHeight = kCaption + kTimeline + 1 + kBar + 16;
+    d->zoom = 1;
+    for (int i = kZoomCount - 1; i >= 0; i--) {
+        d->zoom = kZooms[i];
+        if (sprite.width * d->zoom + chromeWidth <= maxWidth && sprite.height * d->zoom + chromeHeight <= maxHeight) break;
+    }
+    short minWidth, minHeight;
+    MinimumSize(&minWidth, &minHeight);
+    int width = sprite.width * d->zoom + chromeWidth, height = sprite.height * d->zoom + chromeHeight;
+    // Tall enough for the whole palette, if the screen is.
+    int paletteHeight = kPaletteTop + PaletteRows((int)sprite.colors.size()) * kSwatch + kPanelButtons + kCaption + 4;
+    if (height < paletteHeight) height = paletteHeight;
+    if (width < minWidth) width = minWidth;
+    if (height < minHeight) height = minHeight;
+    if (width > maxWidth) width = maxWidth;
+    if (height > maxHeight) height = maxHeight;
+    Rect bounds;
     SetRect(&bounds, left, top, left + width, top + height);
     d->window = NewCWindow(NULL, &bounds, spec.name, false, zoomDocProc, (WindowRef)-1, true, 0);
     if (!d->window) {
@@ -155,6 +170,8 @@ DocWindow *DocWindow::Open(const FSSpec &spec) {
     }
     d->next = windows;
     windows = d;
+    d->MakeBars();
+    d->Layout();
     d->SetFrame(0);
     ShowWindow(d->window);
     return d;
@@ -217,12 +234,21 @@ bool DocWindow::MakeColorTable() {
     return true;
 }
 
-Rect DocWindow::CanvasArea() const {
+/// The canvas with its scroll bars.
+Rect DocWindow::CanvasFrame() const {
     Rect r;
     GetWindowPortBounds(window, &r);
     r.left += kSidebar + 1;
     r.right -= kLayers + 1;
     r.bottom -= kCaption + kTimeline + 1;
+    return r;
+}
+
+/// The canvas, inside its scroll bars.
+Rect DocWindow::CanvasArea() const {
+    Rect r = CanvasFrame();
+    r.right -= kBar - 1;
+    r.bottom -= kBar - 1;
     return r;
 }
 
@@ -244,13 +270,157 @@ Rect DocWindow::Timeline() const {
     return r;
 }
 
-/// The whole sprite at the current zoom, centered; it may be larger than the window.
+/// The whole sprite at the current zoom: centered when it fits, scrolled when it doesn't.
 Rect DocWindow::CanvasRect() const {
     Rect area = CanvasArea(), r;
-    int w = editor->doc.width * zoom, h = editor->doc.height * zoom;
-    short left = area.left + (area.right - area.left - w) / 2, top = area.top + (area.bottom - area.top - h) / 2;
-    SetRect(&r, left, top, left + w, top + h);
+    int w = editor->doc.width * zoom, h = editor->doc.height * zoom, aw = area.right - area.left, ah = area.bottom - area.top;
+    long left = w <= aw ? area.left + (aw - w) / 2 : area.left - scrollX, top = h <= ah ? area.top + (ah - h) / 2 : area.top - scrollY;
+    // QuickDraw coordinates are 16 bits: a huge sprite at a big zoom is clipped to them.
+    long right = left + w, bottom = top + h;
+    if (right > 32000) right = 32000;
+    if (bottom > 32000) bottom = 32000;
+    SetRect(&r, (short)left, (short)top, (short)right, (short)bottom);
     return r;
+}
+
+// Scroll bars.
+
+void DocWindow::MakeBars() {
+    Rect r = {0, 0, 16, 16};
+    for (int b = 0; b < kBarCount; b++) bars[b] = NewControl(window, &r, "\p", true, 0, 0, 0, kScrollBarProc, b);
+}
+
+/// Rows, cells or swatch rows a bar's list shows at once.
+int DocWindow::Fit(int bar) const {
+    Rect panel = LayersPanel(), t = Timeline(), bounds;
+    GetWindowPortBounds(window, &bounds);
+    int fit = 1;
+    if (bar == kLayersBar) fit = (panel.bottom - kPanelButtons - panel.top - kLayersTop) / kLayerRow;
+    if (bar == kFramesBar) fit = (t.right - t.left - 8) / kCell;
+    if (bar == kPaletteBar) fit = (bounds.bottom - kCaption - kPanelButtons - kPaletteTop) / kSwatch;
+    return fit < 1 ? 1 : fit;
+}
+
+static void Place(ControlHandle c, short left, short top, short right, short bottom) {
+    MoveControl(c, left, top);
+    SizeControl(c, right - left, bottom - top);
+}
+
+static void SetRange(ControlHandle c, int max, int value) {
+    if (max < 0) max = 0;
+    SetControlMaximum(c, (short)max);
+    SetControlValue(c, (short)(value < 0 ? 0 : value > max ? max : value));
+}
+
+void DocWindow::Layout() {
+    SetPortWindowPort(window);
+    const Document &doc = editor->doc;
+    Rect frame = CanvasFrame(), area = CanvasArea(), panel = LayersPanel(), t = Timeline(), bounds;
+    GetWindowPortBounds(window, &bounds);
+    Place(bars[kCanvasV], frame.right - kBar + 1, frame.top - 1, frame.right + 1, frame.bottom - kBar + 2);
+    Place(bars[kCanvasH], frame.left - 1, frame.bottom - kBar + 1, frame.right - kBar + 2, frame.bottom + 1);
+    Place(bars[kLayersBar], panel.right - 4 - kBar, panel.top + kLayersTop - 1, panel.right - 4, panel.top + kLayersTop + Fit(kLayersBar) * kLayerRow + 1);
+    Place(bars[kFramesBar], t.left - 1, t.bottom - kBar + 1, t.right + 1, t.bottom + 1);
+    Place(bars[kPaletteBar], kSidebar - kInset - kBar + 4, kPaletteTop - 1, kSidebar - kInset + 4, kPaletteTop + Fit(kPaletteBar) * kSwatch + 1);
+
+    // Canvas pixels per step, so the range fits in a control's 16 bits.
+    int overW = doc.width * zoom - (area.right - area.left), overH = doc.height * zoom - (area.bottom - area.top);
+    int most = overW > overH ? overW : overH;
+    scrollUnit = most > 30000 ? most / 30000 + 1 : 1;
+    if (scrollX > overW) scrollX = overW > 0 ? overW : 0;
+    if (scrollY > overH) scrollY = overH > 0 ? overH : 0;
+    SetRange(bars[kCanvasH], (overW + scrollUnit - 1) / scrollUnit, scrollX / scrollUnit);
+    SetRange(bars[kCanvasV], (overH + scrollUnit - 1) / scrollUnit, scrollY / scrollUnit);
+    SetRange(bars[kLayersBar], (int)doc.layers.size() - Fit(kLayersBar), firstRow);
+    SetRange(bars[kFramesBar], (int)doc.frames.size() - Fit(kFramesBar), firstFrame);
+    SetRange(bars[kPaletteBar], PaletteRows((int)doc.colors.size()) - Fit(kPaletteBar), firstSwatchRow);
+    firstRow = GetControlValue(bars[kLayersBar]);
+    firstFrame = GetControlValue(bars[kFramesBar]);
+    firstSwatchRow = GetControlValue(bars[kPaletteBar]);
+}
+
+/// Scrolls to the chosen layer, frame and color, but only when the choice has changed, so a
+/// list someone has scrolled stays where they put it.
+void DocWindow::Reveal() {
+    int n = (int)editor->doc.layers.size(), row = n - 1 - editor->layer, fit = Fit(kLayersBar);
+    if (row != revealed[0]) {
+        if (row < firstRow) firstRow = row;
+        if (row >= firstRow + fit) firstRow = row - fit + 1;
+        revealed[0] = row;
+    }
+    fit = Fit(kFramesBar);
+    if (editor->frame != revealed[1]) {
+        if (editor->frame < firstFrame) firstFrame = editor->frame;
+        if (editor->frame >= firstFrame + fit) firstFrame = editor->frame - fit + 1;
+        revealed[1] = editor->frame;
+    }
+    fit = Fit(kPaletteBar);
+    int swatchRow = editor->foreground / kSwatchColumns;
+    if (editor->foreground != revealed[2]) {
+        if (swatchRow < firstSwatchRow) firstSwatchRow = swatchRow;
+        if (swatchRow >= firstSwatchRow + fit) firstSwatchRow = swatchRow - fit + 1;
+        revealed[2] = editor->foreground;
+    }
+    SetControlValue(bars[kLayersBar], (short)firstRow);
+    SetControlValue(bars[kFramesBar], (short)firstFrame);
+    SetControlValue(bars[kPaletteBar], (short)firstSwatchRow);
+    firstRow = GetControlValue(bars[kLayersBar]);
+    firstFrame = GetControlValue(bars[kFramesBar]);
+    firstSwatchRow = GetControlValue(bars[kPaletteBar]);
+}
+
+void DocWindow::Scrolled(int bar) {
+    SetPortWindowPort(window);
+    int v = GetControlValue(bars[bar]);
+    switch (bar) {
+    case kCanvasH: scrollX = v * scrollUnit; DrawCanvas(nullptr); break;
+    case kCanvasV: scrollY = v * scrollUnit; DrawCanvas(nullptr); break;
+    case kLayersBar: firstRow = v; DrawLayers(); break;
+    case kFramesBar: firstFrame = v; DrawTimeline(); break;
+    case kPaletteBar: firstSwatchRow = v; DrawPalette(); break;
+    }
+}
+
+/// Arrows move a row (or 16 pixels); the track above or below moves a page.
+void DocWindow::ScrollAction(ControlHandle c, short part) {
+    DocWindow *d = this;
+    int bar = 0;
+    while (bar < kBarCount && d->bars[bar] != c) bar++;
+    if (bar == kBarCount) return;
+    Rect area = d->CanvasArea();
+    int step = 1, page = d->Fit(bar) - 1;
+    if (bar == kCanvasH || bar == kCanvasV) {
+        step = (16 + d->scrollUnit - 1) / d->scrollUnit;
+        page = ((bar == kCanvasH ? area.right - area.left : area.bottom - area.top) - 16) / d->scrollUnit;
+    }
+    if (page < 1) page = 1;
+    int delta = part == inUpButton ? -step : part == inDownButton ? step : part == inPageUp ? -page : part == inPageDown ? page : 0;
+    int value = GetControlValue(c) + delta, max = GetControlMaximum(c);
+    SetControlValue(c, (short)(value < 0 ? 0 : value > max ? max : value));
+    d->Scrolled(bar);
+}
+
+static pascal void ScrollActionProc(ControlHandle c, short part) {
+    if (DocWindow::tracking) DocWindow::tracking->ScrollAction(c, part);
+}
+
+bool DocWindow::BarClick(Point where) {
+    ControlHandle c = NULL;
+    short part = FindControl(where, window, &c);
+    if (!c || !part) return false;
+    int bar = 0;
+    while (bar < kBarCount && bars[bar] != c) bar++;
+    if (bar == kBarCount) return false;
+    tracking = this;
+    if (part == inThumb) {
+        TrackControl(c, where, NULL);
+        Scrolled(bar);
+    } else {
+        static ControlActionUPP action = NewControlActionUPP(ScrollActionProc);
+        TrackControl(c, where, action);
+    }
+    tracking = nullptr;
+    return true;
 }
 
 /// Rounds down, so points left of or above the sprite get negative pixels, not pixel 0.
@@ -269,28 +439,44 @@ bool DocWindow::IsOverCanvas(Point where) {
 }
 
 void DocWindow::SetFrame(int f) {
+    int was = editor->frame, first = firstFrame;
     editor->frame = f;
+    Reveal();
     editor->doc.Flatten(f, flat.data());
     nextTick = TickCount() + editor->doc.frames[f].ticks;
     SetPortWindowPort(window);
     DrawCanvas(nullptr);
-    DrawTimeline();
-    DrawCaption();
+    // The strip redraws whole only when it has to scroll; otherwise two outlines change.
+    if (firstFrame != first) DrawTimeline();
+    else UpdateTimeline(was, f);
+    UpdateLayerThumbnails();
 }
 
 void DocWindow::Changed() {
     playing = playing && editor->doc.frames.size() > 1;
     message = editor->refusal;
+    // The palette may have changed: QuickDraw needs a new color table, and new offscreens with it.
+    if (colors) DisposeHandle((Handle)colors), colors = nullptr;
+    if (view) DisposeGWorld(view), view = nullptr;
+    if (thumb) DisposeGWorld(thumb), thumb = nullptr;
+    MakeColorTable();
+    Layout();
+    Reveal();
     SetFrame(editor->frame);
     SetPortWindowPort(window);
+    DrawSidebar();
     DrawLayers();
+    DrawTimeline();
+    DrawCaption();
 }
 
 void DocWindow::TogglePlaying() {
     playing = !playing && editor->doc.frames.size() > 1;
     if (playing) nextTick = TickCount() + editor->doc.frames[editor->frame].ticks;
     SetPortWindowPort(window);
-    DrawTimeline();
+    Rect b;
+    TimelineButton(Timeline(), 1, b);
+    DrawButton(b, playing ? kStopGlyph : kPlayGlyph, true);
     DrawCaption();
 }
 
@@ -304,7 +490,7 @@ UInt32 DocWindow::SleepTicks() {
 void DocWindow::Tick() {
     UInt32 now = TickCount();
     for (DocWindow *d = windows; d; d = d->next)
-        if (d->playing && now >= d->nextTick) d->Step(1), d->DrawLayers();
+        if (d->playing && now >= d->nextTick) d->Step(1);
 }
 
 void DocWindow::ZoomBy(int direction) {
@@ -312,19 +498,28 @@ void DocWindow::ZoomBy(int direction) {
     while (i < kZoomCount - 1 && kZooms[i] < zoom) i++;
     i += direction;
     if (i < 0 || i >= kZoomCount) return;
+    // Keep the middle of the view in the middle.
+    Rect area = CanvasArea();
+    int cx = scrollX + (area.right - area.left) / 2, cy = scrollY + (area.bottom - area.top) / 2;
+    scrollX = cx * kZooms[i] / zoom - (area.right - area.left) / 2;
+    scrollY = cy * kZooms[i] / zoom - (area.bottom - area.top) / 2;
+    if (scrollX < 0) scrollX = 0;
+    if (scrollY < 0) scrollY = 0;
     zoom = kZooms[i];
     Resized();
 }
 
 void DocWindow::Resized() {
     SetPortWindowPort(window);
+    Layout();
     Rect r;
     GetWindowPortBounds(window, &r);
     InvalWindowRect(window, &r);
 }
 
-void DocWindow::Activate(bool) {
+void DocWindow::Activate(bool active) {
     SetPortWindowPort(window);
+    for (ControlHandle c : bars) HiliteControl(c, active ? 0 : 255);
     DrawCaption();
 }
 
@@ -343,6 +538,7 @@ void DocWindow::SetTool(Tool t) {
 void DocWindow::SetLayer(int l) {
     editor->layer = l;
     message = nullptr;
+    Reveal();
     SetPortWindowPort(window);
     DrawLayers();
     DrawCaption();
@@ -448,14 +644,22 @@ void DocWindow::DrawCanvas(const PixelRect *only) {
     RGBBackColor(&white);
 }
 
+
 static void ToolRect(int t, Rect &r) {
     short left = kInset + t * kToolSize;
     SetRect(&r, left, kToolsTop, left + kToolSize, kToolsTop + kToolSize);
 }
 
-static void SwatchRect(int i, Rect &r) {
-    short left = kInset + (i % kSwatchColumns) * kSwatch, top = kPaletteTop + (i / kSwatchColumns) * kSwatch;
+/// A swatch's place, with the palette scrolled to show from row `first`.
+static void SwatchRect(int i, int first, Rect &r) {
+    short left = kInset + (i % kSwatchColumns) * kSwatch, top = kPaletteTop + (i / kSwatchColumns - first) * kSwatch;
     SetRect(&r, left, top, left + kSwatch, top + kSwatch);
+}
+
+/// Add and remove, under the palette.
+static void PaletteButton(const Rect &window, int i, Rect &r) {
+    short left = kInset + i * 26, top = window.bottom - kCaption - kPanelButtons + 2;
+    SetRect(&r, left, top, left + 22, top + 18);
 }
 
 static void BrushButton(int direction, Rect &r) {
@@ -560,31 +764,62 @@ void DocWindow::DrawSidebar() {
     }
     RGBBackColor(&face);
 
-    // The palette, with the two chosen colors marked.
-    for (int i = 0; i < (int)doc.colors.size(); i++) {
+    RGBForeColor(&black);
+    RGBBackColor(&white);
+    DrawPalette();
+}
+
+void DocWindow::DrawPalette() {
+    SetPortWindowPort(window);
+    const Document &doc = editor->doc;
+    RGBColor face = {0xDDDD, 0xDDDD, 0xDDDD}, black = {0, 0, 0}, white = {0xFFFF, 0xFFFF, 0xFFFF};
+    Rect bounds, area;
+    GetWindowPortBounds(window, &bounds);
+    int fit = Fit(kPaletteBar);
+    SetRect(&area, kInset - 2, kPaletteTop - 2, kInset + kSwatchColumns * kSwatch + 2, kPaletteTop + fit * kSwatch + 2);
+    RGBBackColor(&face);
+    EraseRect(&area);
+    // The rows the scroll bar shows, with the two chosen colors marked.
+    int from = firstSwatchRow * kSwatchColumns, to = (firstSwatchRow + fit) * kSwatchColumns;
+    for (int i = from; i < (int)doc.colors.size() && i < to; i++) {
         Rect r;
-        SwatchRect(i, r);
+        SwatchRect(i, firstSwatchRow, r);
         DrawWell(doc, i, r);
     }
     for (int pass = 0; pass < 2; pass++) {
         int i = pass ? editor->foreground : editor->background;
-        if (pass == 0 && i == editor->foreground) continue;
+        if ((pass == 0 && i == editor->foreground) || i < from || i >= to) continue;
         Rect r;
-        SwatchRect(i, r);
+        SwatchRect(i, firstSwatchRow, r);
         InsetRect(&r, -1, -1);
         PenSize(2, 2);
         RGBForeColor(pass ? &black : &white);
         FrameRect(&r);
         PenNormal();
     }
+    for (int i = 0; i < 2; i++) {
+        Rect b;
+        PaletteButton(bounds, i, b);
+        DrawButton(b, i ? kDeleteGlyph : kAddGlyph, i ? editor->CanRemoveColor(editor->foreground) : doc.colors.size() < 256);
+    }
     RGBForeColor(&black);
     RGBBackColor(&white);
+    Draw1Control(bars[kPaletteBar]);
 }
 
 void DocWindow::Draw() {
     SetPortWindowPort(window);
     DrawSidebar();
     DrawCanvas(nullptr);
+    Draw1Control(bars[kCanvasH]);
+    Draw1Control(bars[kCanvasV]);
+    // The square where the canvas's scroll bars meet.
+    Rect frame = CanvasFrame(), corner;
+    SetRect(&corner, frame.right - kBar + 2, frame.bottom - kBar + 2, frame.right, frame.bottom);
+    RGBColor face = {0xDDDD, 0xDDDD, 0xDDDD}, white = {0xFFFF, 0xFFFF, 0xFFFF};
+    RGBBackColor(&face);
+    EraseRect(&corner);
+    RGBBackColor(&white);
     DrawLayers();
     DrawTimeline();
     DrawCaption();
@@ -637,7 +872,7 @@ static void FitName(const Bytes &name, short width, Str255 out) {
 
 /// A thumbnail of one layer, or of the whole frame (layer -1), fitted to `r` and sampled a
 /// pixel at a time, so it costs the same however big the sprite is.
-void DocWindow::DrawThumbnail(const Rect &r, int l, int f) {
+void DocWindow::DrawThumbnail(const Rect &r, int l, int f, Bytes *shown) {
     const Document &doc = editor->doc;
     int w = r.right - r.left, h = r.bottom - r.top;
     Rect bounds;
@@ -670,6 +905,17 @@ void DocWindow::DrawThumbnail(const Rect &r, int l, int f) {
             row[x] = v || !doc.isIndexZeroTransparent ? v : blank;
         }
     }
+    if (shown) {
+        // Unchanged since it was last drawn: leave the screen alone.
+        Bytes now;
+        now.reserve((size_t)w * h);
+        for (int y = 0; y < h; y++) now.insert(now.end(), base + y * rowBytes, base + y * rowBytes + w);
+        if (now == *shown) {
+            UnlockPixels(pm);
+            return;
+        }
+        *shown = static_cast<Bytes &&>(now);
+    }
     UnlockPixels(pm);
     RGBColor black = {0, 0, 0}, white = {0xFFFF, 0xFFFF, 0xFFFF};
     RGBForeColor(&black);
@@ -677,6 +923,25 @@ void DocWindow::DrawThumbnail(const Rect &r, int l, int f) {
     if (LockPixels(pm)) {
         CopyBits(GetPortBitMapForCopyBits((CGrafPtr)thumb), GetPortBitMapForCopyBits(GetWindowPort(window)), &bounds, &r, srcCopy, NULL);
         UnlockPixels(pm);
+    }
+}
+
+/// Each visible layer row's thumbnail rectangle, top row first.
+static void RowThumb(const Rect &panel, int slot, Rect &t) {
+    short top = panel.top + kLayersTop + slot * kLayerRow;
+    SetRect(&t, panel.left + 4 + 22, top + 3, panel.left + 4 + 22 + kThumb, top + 3 + kThumb);
+}
+
+void DocWindow::UpdateLayerThumbnails() {
+    SetPortWindowPort(window);
+    const Document &doc = editor->doc;
+    Rect panel = LayersPanel();
+    int n = (int)doc.layers.size(), fit = Fit(kLayersBar);
+    rowThumbs.resize(fit);
+    for (int i = firstRow; i < n && i < firstRow + fit; i++) {
+        Rect t;
+        RowThumb(panel, i - firstRow, t);
+        DrawThumbnail(t, n - 1 - i, editor->frame, &rowThumbs[i - firstRow]);
     }
 }
 
@@ -698,14 +963,10 @@ void DocWindow::DrawLayers() {
     DrawString("\pLayers");
     TextFace(0);
 
-    // Rows top layer first, scrolled so the chosen layer shows.
-    int n = (int)doc.layers.size(), fit = (panel.bottom - kPanelButtons - panel.top - kLayersTop) / kLayerRow;
-    int row = n - 1 - editor->layer;
-    if (row < firstRow) firstRow = row;
-    if (row >= firstRow + fit) firstRow = row - fit + 1;
-    if (firstRow > n - fit) firstRow = n - fit > 0 ? n - fit : 0;
+    // Rows top layer first, from where the scroll bar says.
+    int n = (int)doc.layers.size(), fit = Fit(kLayersBar);
     Rect list;
-    SetRect(&list, panel.left + 4, panel.top + kLayersTop, panel.right - 4, panel.top + kLayersTop + fit * kLayerRow);
+    SetRect(&list, panel.left + 4, panel.top + kLayersTop, panel.right - 4 - kBar + 1, panel.top + kLayersTop + fit * kLayerRow);
     RGBBackColor(&white);
     EraseRect(&list);
     for (int i = firstRow; i < n && i < firstRow + fit; i++) {
@@ -718,8 +979,10 @@ void DocWindow::DrawLayers() {
         RGBForeColor(layer.isVisible() ? &black : &dim);
         DrawGlyph(kEyeGlyph, r.left + 4, r.top + 6);
         Rect t;
-        SetRect(&t, r.left + 22, r.top + 3, r.left + 22 + kThumb, r.top + 3 + kThumb);
-        DrawThumbnail(t, l, editor->frame);
+        RowThumb(panel, i - firstRow, t);
+        rowThumbs.resize(fit);
+        rowThumbs[i - firstRow].clear();  // just erased: draw it whatever it showed before
+        DrawThumbnail(t, l, editor->frame, &rowThumbs[i - firstRow]);
         RGBForeColor(&dim);
         InsetRect(&t, -1, -1);
         FrameRect(&t);
@@ -749,6 +1012,7 @@ void DocWindow::DrawLayers() {
     }
     RGBForeColor(&black);
     RGBBackColor(&white);
+    Draw1Control(bars[kLayersBar]);
 }
 
 static void TimelineButton(const Rect &t, int i, Rect &r) {
@@ -778,7 +1042,35 @@ void DocWindow::DrawTimeline() {
         TimelineButton(t, i, b);
         DrawButton(b, glyphs[i], i != 5 || editor->CanDeleteFrame());
     }
+    DrawTimelineStatus();
+
+    // The frames, from where the scroll bar says.
+    int n = (int)doc.frames.size(), fit = Fit(kFramesBar);
+    for (int i = firstFrame; i < n && i < firstFrame + fit; i++) {
+        Rect cell;
+        short left = t.left + 6 + (i - firstFrame) * kCell;
+        SetRect(&cell, left, t.top + kControls + 2, left + kCellThumb, t.top + kControls + 2 + kCellThumb);
+        DrawThumbnail(cell, -1, i);
+        DrawCellFrame(i);
+    }
+    RGBForeColor(&black);
+    RGBBackColor(&white);
+    Draw1Control(bars[kFramesBar]);
+}
+
+/// The frame counter and the duration box.
+void DocWindow::DrawTimelineStatus() {
+    SetPortWindowPort(window);
+    const Document &doc = editor->doc;
+    Rect t = Timeline();
+    RGBColor face = {0xDDDD, 0xDDDD, 0xDDDD}, black = {0, 0, 0}, white = {0xFFFF, 0xFFFF, 0xFFFF};
+    TextFont(kFontIDGeneva);
+    TextSize(9);
+    RGBForeColor(&black);
     RGBBackColor(&face);
+    Rect counter;
+    SetRect(&counter, t.left + 84, t.top + 5, t.left + 122, t.top + 20);
+    EraseRect(&counter);
     Str255 text;
     SetPString(text, "");
     AppendNumber(text, editor->frame + 1);
@@ -790,47 +1082,66 @@ void DocWindow::DrawTimeline() {
     Rect box;
     DurationBox(t, box);
     RGBBackColor(&white);
-    EraseRect(&box);
+    Rect inside = box;
+    InsetRect(&inside, 1, 1);
+    EraseRect(&inside);
     FrameRect(&box);
     SetPString(text, "");
     AppendNumber(text, doc.frames[editor->frame].ms);
     AppendPString(text, " ms");
     MoveTo(box.left + 6, box.top + 12);
     DrawString(text);
-
-    // The frames, scrolled so the chosen one shows.
-    int n = (int)doc.frames.size(), fit = (t.right - t.left - 8) / kCell;
-    if (fit < 1) fit = 1;
-    if (editor->frame < firstFrame) firstFrame = editor->frame;
-    if (editor->frame >= firstFrame + fit) firstFrame = editor->frame - fit + 1;
-    if (firstFrame > n - fit) firstFrame = n - fit > 0 ? n - fit : 0;
-    RGBBackColor(&face);
-    for (int i = firstFrame; i < n && i < firstFrame + fit; i++) {
-        Rect cell;
-        short left = t.left + 6 + (i - firstFrame) * kCell;
-        SetRect(&cell, left, t.top + kControls + 2, left + kCellThumb, t.top + kControls + 2 + kCellThumb);
-        DrawThumbnail(cell, -1, i);
-        RGBForeColor(&black);
-        Rect frame = cell;
-        InsetRect(&frame, i == editor->frame ? -3 : -1, i == editor->frame ? -3 : -1);
-        PenSize(i == editor->frame ? 2 : 1, i == editor->frame ? 2 : 1);
-        FrameRect(&frame);
-        PenNormal();
-        RGBBackColor(&face);
-        SetPString(text, "");
-        AppendNumber(text, i + 1);
-        TextFace(i == editor->frame ? bold : 0);
-        MoveTo((cell.left + cell.right - StringWidth(text)) / 2, cell.bottom + 12);
-        DrawString(text);
-        TextFace(0);
-    }
-    RGBForeColor(&black);
     RGBBackColor(&white);
+}
+
+/// A frame cell's outline, heavy for the chosen frame, and its number underneath.
+void DocWindow::DrawCellFrame(int i) {
+    int fit = Fit(kFramesBar);
+    if (i < firstFrame || i >= firstFrame + fit || i >= (int)editor->doc.frames.size()) return;
+    SetPortWindowPort(window);
+    Rect t = Timeline(), cell;
+    short left = t.left + 6 + (i - firstFrame) * kCell;
+    SetRect(&cell, left, t.top + kControls + 2, left + kCellThumb, t.top + kControls + 2 + kCellThumb);
+    RGBColor face = {0xDDDD, 0xDDDD, 0xDDDD}, black = {0, 0, 0}, white = {0xFFFF, 0xFFFF, 0xFFFF};
+    bool chosen = i == editor->frame;
+    Rect outer = cell, inner = cell;
+    InsetRect(&outer, -3, -3);
+    InsetRect(&inner, -1, -1);
+    // Two rings around the thumbnail: the outer one black only for the chosen frame, the inner
+    // one black only for the others. Drawn over each other, never erased.
+    PenSize(2, 2);
+    RGBForeColor(chosen ? &black : &face);
+    FrameRect(&outer);
+    PenSize(1, 1);
+    RGBForeColor(chosen ? &face : &black);
+    FrameRect(&inner);
+    PenNormal();
+    TextFont(kFontIDGeneva);
+    TextSize(9);
+    Rect number;
+    SetRect(&number, cell.left - 4, cell.bottom + 3, cell.right + 4, cell.bottom + 15);
+    RGBBackColor(&face);
+    EraseRect(&number);
+    RGBForeColor(&black);
+    Str255 text;
+    SetPString(text, "");
+    AppendNumber(text, i + 1);
+    TextFace(chosen ? bold : 0);
+    MoveTo((cell.left + cell.right - StringWidth(text)) / 2, cell.bottom + 12);
+    DrawString(text);
+    TextFace(0);
+    RGBBackColor(&white);
+}
+
+void DocWindow::UpdateTimeline(int from, int to) {
+    if (from != to) DrawCellFrame(from);
+    DrawCellFrame(to);
+    DrawTimelineStatus();
 }
 
 int DocWindow::LayerRowAt(Point where) const {
     Rect panel = LayersPanel();
-    int n = (int)editor->doc.layers.size(), fit = (panel.bottom - kPanelButtons - panel.top - kLayersTop) / kLayerRow;
+    int n = (int)editor->doc.layers.size(), fit = Fit(kLayersBar);
     int i = (where.v - panel.top - kLayersTop) / kLayerRow;
     if (where.v < panel.top + kLayersTop || i >= fit || firstRow + i >= n) return -1;
     return n - 1 - (firstRow + i);
@@ -838,9 +1149,9 @@ int DocWindow::LayerRowAt(Point where) const {
 
 int DocWindow::FrameCellAt(Point where) const {
     Rect t = Timeline();
-    if (where.v < t.top + kControls) return -1;
+    if (where.v < t.top + kControls || where.v >= t.bottom - kBar) return -1;
     int i = firstFrame + (where.h - t.left - 4) / kCell;
-    return where.h < t.left + 4 || i >= (int)editor->doc.frames.size() ? -1 : i;
+    return where.h < t.left + 4 || i >= (int)editor->doc.frames.size() || i >= firstFrame + Fit(kFramesBar) ? -1 : i;
 }
 
 void DocWindow::LayersClick(Point where, UInt32 when) {
@@ -859,7 +1170,7 @@ void DocWindow::LayersClick(Point where, UInt32 when) {
     if (l < 0) return;
     Rect row;
     int top = panel.top + kLayersTop + (editor->doc.layers.size() - 1 - l - firstRow) * kLayerRow;
-    SetRect(&row, panel.left + 4, top, panel.right - 4, top + kLayerRow);
+    SetRect(&row, panel.left + 4, top, panel.right - 4 - kBar + 1, top + kLayerRow);
     // The eye and the lock toggle without choosing the layer.
     uint16_t flags = editor->doc.layers[l].flags;
     if (where.h < row.left + 20) {
@@ -1039,7 +1350,9 @@ void DocWindow::Click(Point where, short modifiers, UInt32 when) {
         message = nullptr;
         DrawCaption();
     }
+    clickWhen = when;
     Rect area = CanvasArea(), layers = LayersPanel(), timeline = Timeline();
+    if (BarClick(where)) return;
     if (PtInRect(where, &area)) Stroke(where, modifiers);
     else if (where.h < kSidebar) SidebarClick(where, modifiers);
     else if (PtInRect(where, &layers)) LayersClick(where, when);
@@ -1111,16 +1424,79 @@ void DocWindow::SidebarClick(Point where, short modifiers) {
             return DrawSidebar();
         }
     }
-    for (int i = 0; i < (int)editor->doc.colors.size(); i++) {
-        Rect r;
-        SwatchRect(i, r);
-        if (!PtInRect(where, &r)) continue;
-        // Control-click sets the secondary color; index 0 only ever goes there.
-        if (modifiers & ControlKey) editor->background = i;
-        else if (i != 0) editor->foreground = i;
-        else editor->background = 0;
-        return DrawSidebar();
+    Rect bounds;
+    GetWindowPortBounds(window, &bounds);
+    for (int i = 0; i < 2; i++) {
+        Rect b;
+        PaletteButton(bounds, i, b);
+        if (!PtInRect(where, &b)) continue;
+        if (i == 0) editor->AddColor();
+        else editor->RemoveColor(editor->foreground);
+        return Changed();
     }
+    int i = SwatchAt(where);
+    if (i >= 0) SwatchClick(i, where, modifiers, clickWhen);
+}
+
+int DocWindow::SwatchAt(Point where) const {
+    int fit = Fit(kPaletteBar);
+    if (where.h < kInset || where.h >= kInset + kSwatchColumns * kSwatch || where.v < kPaletteTop || where.v >= kPaletteTop + fit * kSwatch) return -1;
+    int i = ((where.v - kPaletteTop) / kSwatch + firstSwatchRow) * kSwatchColumns + (where.h - kInset) / kSwatch;
+    return i < (int)editor->doc.colors.size() ? i : -1;
+}
+
+/// Click to choose, control-click for the secondary color, double-click to edit, drag to reorder.
+void DocWindow::SwatchClick(int i, Point where, short modifiers, UInt32 when) {
+    bool twice = i == lastSwatch && when - lastClick <= DoubleClickTicks();
+    lastSwatch = i, lastClick = when;
+    // Control-click sets the secondary color; index 0 only ever goes there.
+    if (modifiers & ControlKey) editor->background = i;
+    else if (i != 0) editor->foreground = i;
+    else editor->background = 0;
+    DrawSidebar();
+    if (twice) return EditColor(i);
+
+    // Colors 1 and up can be dragged onto each other to reorder; 0 stays first.
+    if (i == 0) return;
+    int target = i;
+    Rect shown = {0, 0, 0, 0};
+    bool moving = false;
+    while (StillDown()) {
+        Point now;
+        GetMouse(&now);
+        if (!moving && (now.h - where.h > 3 || where.h - now.h > 3 || now.v - where.v > 3 || where.v - now.v > 3)) moving = true;
+        if (!moving) continue;
+        int over = SwatchAt(now);
+        if (over < 1) over = target;
+        Rect r;
+        SwatchRect(over, firstSwatchRow, r);
+        if (!EqualRect(&r, &shown)) {
+            if (!EmptyRect(&shown)) InvertRect(&shown);
+            shown = r;
+            InvertRect(&shown);
+        }
+        target = over;
+    }
+    if (!EmptyRect(&shown)) InvertRect(&shown);
+    if (moving && target != i) {
+        editor->MoveColor(i, target);
+        Changed();
+    }
+}
+
+void DocWindow::EditColor(int i) {
+    const Color &c = editor->doc.colors[i];
+    RGBColor now = {(unsigned short)(c.r * 257), (unsigned short)(c.g * 257), (unsigned short)(c.b * 257)}, chosen;
+    Point where = {0, 0};  // centered on the main screen
+    Str255 prompt;
+    SetPString(prompt, "Color ");
+    AppendNumber(prompt, i);
+    AppendPString(prompt, ":");
+    if (!GetColor(where, prompt, &now, &chosen)) return;
+    // Rounded to 8 bits a channel, as .imj files are read.
+    auto channel = [](unsigned short v) { return (uint8_t)((v * 255L + 32767) / 65535); };
+    editor->SetColor(i, Color{channel(chosen.red), channel(chosen.green), channel(chosen.blue)});
+    Changed();
 }
 
 bool DocWindow::Key(char c) {

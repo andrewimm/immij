@@ -12,6 +12,8 @@ public:
     static void Update(WindowRef w);
     static DocWindow *Front();
     static DocWindow *First() { return windows; }
+    /// The smallest a window can be and still show every control.
+    static void MinimumSize(short *width, short *height);
 
     /// Ticks until any playing window needs its next frame.
     static UInt32 SleepTicks();
@@ -43,8 +45,15 @@ public:
     void Changed();
     void RenameLayer(int layer);
     void EditDuration();
+    /// The system Color Picker, for one palette color.
+    void EditColor(int index);
 
     immij::Editor &Edits() { return *editor; }
+
+    /// While a scroll bar tracks: the window it's in, and what each step does. (A free function
+    /// calls this: GCC's 68k back end can't make a member function `pascal`.)
+    static DocWindow *tracking;
+    void ScrollAction(ControlHandle control, short part);
 
 private:
     DocWindow() {}
@@ -64,11 +73,37 @@ private:
     Rect Timeline() const;
     void DrawLayers();
     void DrawTimeline();
-    void DrawThumbnail(const Rect &r, int layer, int frame);
+    /// Draws a thumbnail. With `shown`, the pixels it last drew there: the screen is touched only
+    /// if they've changed, so playback leaves still layers alone.
+    void DrawThumbnail(const Rect &r, int layer, int frame, immij::Bytes *shown = nullptr);
+    /// What a new frame changes in the panels: the layer thumbnails, the timeline's outline,
+    /// numbers, counter and duration. Nothing is erased that isn't redrawn at once.
+    void UpdateLayerThumbnails();
+    void UpdateTimeline(int from, int to);
+    void DrawCellFrame(int frame);
+    void DrawTimelineStatus();
     void LayersClick(Point where, UInt32 when);
     void TimelineClick(Point where);
     int LayerRowAt(Point where) const;
     int FrameCellAt(Point where) const;
+    int SwatchAt(Point where) const;
+    void SwatchClick(int index, Point where, short modifiers, UInt32 when);
+    void DrawPalette();
+
+    // Scroll bars, made with the window.
+    enum Bar { kCanvasH, kCanvasV, kLayersBar, kFramesBar, kPaletteBar, kBarCount };
+    ControlHandle bars[kBarCount] = {};
+    int scrollUnit = 1;  // canvas pixels per scroll bar step, since controls count to 32767
+    void MakeBars();
+    /// Places the scroll bars and sets their ranges for the window and the document.
+    void Layout();
+    /// Scrolls the chosen layer and frame into view.
+    void Reveal();
+    bool BarClick(Point where);
+    void Scrolled(int bar);
+
+    int Fit(int bar) const;
+    Rect CanvasFrame() const;
 
     static DocWindow *windows;
     DocWindow *next = nullptr;
@@ -86,7 +121,12 @@ private:
     UInt32 nextTick = 0;
     const char *message = nullptr;
     GWorldPtr thumb = nullptr;  // one thumbnail, drawn then copied to the window
-    int firstFrame = 0, firstRow = 0;  // the first frame and layer row shown
+    int firstFrame = 0, firstRow = 0, firstSwatchRow = 0;  // the first frame, layer row and palette row shown
+    int scrollX = 0, scrollY = 0;  // the canvas's scroll, in screen pixels
+    int lastSwatch = -1;
+    int revealed[3] = {-1, -1, -1};
+    std::vector<immij::Bytes> rowThumbs;  // what each visible layer row's thumbnail shows  // the layer row, frame and color last scrolled to
+    UInt32 clickWhen = 0;  // when the click being handled happened
     UInt32 lastClick = 0;
     int lastRow = -1;
 };

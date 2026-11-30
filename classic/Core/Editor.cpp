@@ -193,7 +193,9 @@ void Editor::Commit(const char *name) {
 }
 
 size_t Op::Size() const {
-    size_t n = before.size() + after.size() + sizeof(Op);
+    size_t n = before.size() + after.size() + sizeof(Op) + (colors[0].size() + colors[1].size()) * 3;
+    for (int i = 0; i < 2; i++)
+        for (const immij::Bytes &t : tiles[i]) n += t.size();
     for (const Cel &c : layer.cels) n += c.pixels.size() + c.cells.size() * 2;
     for (const Cel &c : column) n += c.pixels.size() + c.cells.size() * 2;
     return n;
@@ -296,6 +298,13 @@ void Editor::Apply(Op &op, bool forward) {
     }
     case Op::kDuration:
         doc.frames[op.a] = op.frame[forward ? 1 : 0];
+        break;
+    case Op::kColors:
+        doc.colors = op.colors[forward ? 1 : 0];
+        doc.isIndexZeroTransparent = op.transparent[forward ? 1 : 0];
+        break;
+    case Op::kTiles:
+        doc.tileset.tiles = op.tiles[forward ? 1 : 0];
         break;
     }
 }
@@ -466,6 +475,112 @@ void Editor::MoveFrame(int from, int to) {
     op.kind = Op::kMoveFrame, op.a = from, op.b = to;
     std::vector<Op> ops(1, static_cast<Op &&>(op));
     Do("Move Frame", static_cast<std::vector<Op> &&>(ops), layer, to);
+}
+
+// The palette, as the modern app's Sprite and Editor change it.
+
+static Op ColorsOp(const Document &doc, const std::vector<Color> &after, bool transparent) {
+    Op op;
+    op.kind = Op::kColors;
+    op.colors[0] = doc.colors, op.colors[1] = after;
+    op.transparent[0] = doc.isIndexZeroTransparent, op.transparent[1] = transparent;
+    return op;
+}
+
+std::vector<Op> Editor::Remap(const uint8_t table[256], const std::vector<Color> &colors) {
+    std::vector<Op> ops;
+    for (int l = 0; l < (int)doc.layers.size(); l++) {
+        for (int f = 0; f < (int)doc.frames.size(); f++) {
+            immij::Bytes &pixels = doc.layers[l].cels[f].pixels;
+            if (pixels.empty()) continue;
+            immij::Bytes before = pixels;
+            for (uint8_t &v : pixels) v = table[v];
+            Op op;
+            if (PixelOp(l, f, before, PixelRect(0, 0, doc.width, doc.height), op)) ops.push_back(static_cast<Op &&>(op));
+            pixels = before;  // Do applies the ops
+        }
+    }
+    if (doc.hasTiles()) {
+        Op op;
+        op.kind = Op::kTiles;
+        op.tiles[0] = op.tiles[1] = doc.tileset.tiles;
+        for (size_t t = 1; t < op.tiles[1].size(); t++)
+            for (uint8_t &v : op.tiles[1][t]) v = table[v];
+        if (op.tiles[0] != op.tiles[1]) ops.push_back(static_cast<Op &&>(op));
+    }
+    ops.push_back(ColorsOp(doc, colors, doc.isIndexZeroTransparent));
+    return ops;
+}
+
+void Editor::SetColor(int i, Color c) {
+    if (i < 0 || i >= (int)doc.colors.size()) return;
+    const Color &was = doc.colors[i];
+    if (was.r == c.r && was.g == c.g && was.b == c.b) return;
+    std::vector<Color> colors = doc.colors;
+    colors[i] = c;
+    std::vector<Op> ops(1, ColorsOp(doc, colors, doc.isIndexZeroTransparent));
+    Do("Change Color", static_cast<std::vector<Op> &&>(ops), layer, frame);
+}
+
+void Editor::AddColor() {
+    refusal = nullptr;
+    if (doc.colors.size() >= 256) {
+        refusal = "Palettes hold at most 256 colors.";
+        return;
+    }
+    std::vector<Color> colors = doc.colors;
+    colors.push_back(colors[foreground]);
+    std::vector<Op> ops(1, ColorsOp(doc, colors, doc.isIndexZeroTransparent));
+    Do("Add Color", static_cast<std::vector<Op> &&>(ops), layer, frame);
+    foreground = (int)doc.colors.size() - 1;
+}
+
+/// The modern app's weighted distance, which follows how eyes see more than plain RGB.
+static int Distance(const Color &a, const Color &b) {
+    int rm = (a.r + b.r) / 2, dr = a.r - b.r, dg = a.g - b.g, db = a.b - b.b;
+    return (((512 + rm) * dr * dr) >> 8) + 4 * dg * dg + (((767 - rm) * db * db) >> 8);
+}
+
+void Editor::RemoveColor(int i) {
+    if (!CanRemoveColor(i)) return;
+    std::vector<Color> colors = doc.colors;
+    Color removed = colors[i];
+    colors.erase(colors.begin() + i);
+    // The nearest drawable color: never index 0, and the first of any equally near.
+    int target = 1;
+    for (int c = 2; c < (int)colors.size(); c++)
+        if (Distance(colors[c], removed) < Distance(colors[target], removed)) target = c;
+    uint8_t table[256];
+    for (int v = 0; v < 256; v++) table[v] = (uint8_t)(v == i ? target : v > i ? v - 1 : v);
+    Do("Remove Color", Remap(table, colors), layer, frame);
+    if (foreground >= (int)doc.colors.size()) foreground = (int)doc.colors.size() - 1;
+    if (background >= (int)doc.colors.size()) background = 0;
+}
+
+void Editor::MoveColor(int from, int to) {
+    int n = (int)doc.colors.size();
+    if (from < 1 || to < 1 || from >= n || to >= n || from == to) return;
+    std::vector<Color> colors = doc.colors;
+    Color moving = colors[from];
+    colors.erase(colors.begin() + from);
+    colors.insert(colors.begin() + to, moving);
+    // Where each old number goes once the color has moved.
+    int order[256];
+    for (int v = 0; v < 256; v++) order[v] = v;
+    int moved = order[from];
+    for (int v = from; v < to; v++) order[v] = order[v + 1];
+    for (int v = from; v > to; v--) order[v] = order[v - 1];
+    order[to] = moved;
+    uint8_t table[256];
+    for (int v = 0; v < 256; v++) table[order[v]] = (uint8_t)v;
+    Do("Reorder Palette", Remap(table, colors), layer, frame);
+    if (foreground == from) foreground = to;
+}
+
+void Editor::SetIndexZeroTransparent(bool on) {
+    if (on == doc.isIndexZeroTransparent) return;
+    std::vector<Op> ops(1, ColorsOp(doc, doc.colors, on));
+    Do("Index 0 Transparency", static_cast<std::vector<Op> &&>(ops), layer, frame);
 }
 
 static Frame FrameFor(int ms) {

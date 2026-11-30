@@ -5,9 +5,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import vm
 
-O = (12, 48)                 # the window's content, where the app puts its first window
-W, H = 560, 384              # the window's content size for Sprout on a 640 x 480 screen
-PANEL = O[0] + W - 160       # the layers panel's left edge
+WIN = vm.window_for(32, 32, 24)  # Sprout's window
+O = (WIN.l, WIN.t)
+W, H = WIN.r - WIN.l, WIN.b - WIN.t
+PANEL = WIN.panel            # the layers panel's left edge
 ROW0 = O[1] + 24             # the first layer row's top
 results = []
 
@@ -37,14 +38,14 @@ def region(left, top, right, bottom, img=None):
     return hashlib.md5(b''.join(img[2][y][left * 3:right * 3] for y in range(top, bottom))).hexdigest()
 
 def canvas(img=None):
-    return region(O[0] + 120, O[1] + 10, PANEL - 10, O[1] + W // 2, img)
+    return region(*WIN.canvas_box(), img=img)
 
 def row(i):                  # the middle of layer row i, counting from the top
-    return ROW0 + i * 24 + 12
+    return WIN.row(i)
 
 def chosen_row(img=None):
     img = img or vm.screen()
-    rows = [i for i in range(6) if vm.pixel(img, PANEL + 120, row(i) - 8) == (204, 204, 255)]
+    rows = [i for i in range(6) if vm.pixel(img, PANEL + 100, row(i) - 8) == (204, 204, 255)]
     return rows[0] if len(rows) == 1 else rows
 
 def rows_shown(img=None):
@@ -52,14 +53,24 @@ def rows_shown(img=None):
     img = img or vm.screen()
     return sum(any(vm.pixel(img, PANEL + 8 + x, row(i) - 6 + y)[0] < 160 for x in range(12) for y in range(12)) for i in range(8))
 
+def canvas_origin():
+    """The sprite's top-left on screen, where the grey desk ends."""
+    img = vm.screen()
+    x = O[0] + 129
+    while vm.pixel(img, x, O[1] + 150) == (184, 184, 184): x += 1
+    y = O[1] + 1
+    while vm.pixel(img, x + 2, y) == (184, 184, 184): y += 1
+    return x, y
+LEFT, TOP = None, None
+
 def sprite_px(x, y, img=None):
     img = img or vm.screen()
-    return vm.pixel(img, 140 + x * 8 + 4, 64 + y * 8 + 4)
+    return vm.pixel(img, LEFT + x * 8 + 4, TOP + y * 8 + 4)
 
 def clear(c):
     return c in ((255, 255, 255), (204, 204, 204))
 
-TL = (O[0] + 113, O[1] + H - 16 - 80)   # the timeline's left and top
+TL = (WIN.timeline[0], WIN.timeline[1])  # the timeline's left and top
 def tbutton(i):              # previous, play, next, then add, duplicate, delete
     x = TL[0] + 6 + i * 26 if i < 3 else PANEL - 1 - 6 - (6 - i) * 26
     return (x + 11, TL[1] + 13)
@@ -68,11 +79,12 @@ def cell(i):
 def cells(img=None):
     """Each thumbnail's inside, clear of the outline that marks the chosen frame."""
     img = img or vm.screen()
-    return [region(cell(i)[0] - 12, cell(i)[1] - 12, cell(i)[0] + 12, cell(i)[1] + 12, img) for i in range(6)]
+    return [region(*WIN.cell_box(i), img=img) for i in range(6)]
 def lbutton(i):              # add, duplicate, merge, delete
-    return (PANEL + 6 + i * 26 + 11, O[1] + H - 16 - 24 + 2 + 9)
+    return (PANEL + 6 + i * 26 + 11, WIN.caption - 24 + 2 + 9)
 
 away()
+LEFT, TOP = canvas_origin()
 start = vm.screen()
 check('Sprout is chosen, on top', chosen_row(start) == 0, str(chosen_row(start)))
 ground = sprite_px(2, 30, start)
@@ -105,7 +117,7 @@ shot('renamed')
 vm.drag([(PANEL + 100, row(1)), (PANEL + 100, row(1) - 8), (PANEL + 100, row(0) - 6)])
 away()
 check('dragging moved it to the top', chosen_row() == 0, str(chosen_row()))
-vm.drag([(140 + 5 * 8 + 4, 64 + 5 * 8 + 4), (140 + 9 * 8 + 4, 64 + 5 * 8 + 4)])
+vm.drag([(LEFT + 5 * 8 + 4, TOP + 5 * 8 + 4), (LEFT + 9 * 8 + 4, TOP + 5 * 8 + 4)])
 away()
 check('drawing goes to the new layer', not clear(sprite_px(7, 5)))
 vm.click(*lbutton(3))

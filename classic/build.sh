@@ -11,6 +11,9 @@ for target in m68k:m68k-apple-macos/cmake/retro68 ppc:powerpc-apple-macos/cmake/
     echo "$name: $(wc -c < build/app-$name/Immij.bin) bytes"
 done
 
+# The Finder reads an app's icons only if its "has bundle" flag is set.
+python3 Icons/bundle_bit.py build/app-*/Immij.bin
+
 # hfsutils, which Retro68 brings, writes an HFS disk the way a Mac would.
 H=$T/bin
 disk=build/Immij.dsk
@@ -28,6 +31,7 @@ sample Samples/Bouncer.imj "Bouncer"
 sample Tests/fixtures/tiles.imj "Tiles"
 sample Tests/fixtures/picture.imj "Picture"
 sample Tests/fixtures/unicode.imj "Tracing and Unicode"
+sample Tests/fixtures/many.imj "Many"
 sample Tests/fixtures/case-version-2.imj "From the Future"
 sample Tests/fixtures/case-cel-row-too-long.imj "Damaged"
 $H/humount > /dev/null

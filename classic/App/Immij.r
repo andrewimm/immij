@@ -1,7 +1,11 @@
-/* Immij's resources, compiled by Rez into the app's resource fork. */
+/* Immij's resources, compiled by Rez into the app's resource fork.
+   Text here is Mac OS Roman: Rez copies bytes as they are, so anything beyond ASCII is written as
+   an escape, like \0xC9 for the ellipsis. */
 #include "Processes.r"
 #include "Menus.r"
 #include "Dialogs.r"
+#include "Finder.r"
+#include "MacTypes.r"
 
 /* Memory, and which events the app takes: Apple events, so the Finder can open documents. */
 resource 'SIZE' (-1) {
@@ -25,12 +29,12 @@ resource 'SIZE' (-1) {
     3 * 1024 * 1024
 };
 
-resource 'MBAR' (128) { { 128, 129, 130, 131, 132, 133 } };
+resource 'MBAR' (128) { { 128, 129, 130, 131, 132, 133, 134 } };
 
 resource 'MENU' (128) {
     128, textMenuProc, 0x7FFFFFFD, enabled, apple,
     {
-        "About Immij…", noIcon, noKey, noMark, plain;
+        "About Immij\0xC9", noIcon, noKey, noMark, plain;
         "-", noIcon, noKey, noMark, plain
     }
 };
@@ -38,11 +42,11 @@ resource 'MENU' (128) {
 resource 'MENU' (129) {
     129, textMenuProc, allEnabled, enabled, "File",
     {
-        "Open…", noIcon, "O", noMark, plain;
+        "Open\0xC9", noIcon, "O", noMark, plain;
         "Close", noIcon, "W", noMark, plain;
         "-", noIcon, noKey, noMark, plain;
         "Save", noIcon, "S", noMark, plain;
-        "Save As…", noIcon, noKey, noMark, plain;
+        "Save As\0xC9", noIcon, noKey, noMark, plain;
         "-", noIcon, noKey, noMark, plain;
         "Quit", noIcon, "Q", noMark, plain
     }
@@ -79,7 +83,7 @@ resource 'MENU' (132) {
         "Merge Down", noIcon, noKey, noMark, plain;
         "Delete Layer", noIcon, noKey, noMark, plain;
         "-", noIcon, noKey, noMark, plain;
-        "Rename Layer…", noIcon, noKey, noMark, plain;
+        "Rename Layer\0xC9", noIcon, noKey, noMark, plain;
         "Hide Layer", noIcon, noKey, noMark, plain;
         "Lock Layer", noIcon, noKey, noMark, plain;
         "-", noIcon, noKey, noMark, plain
@@ -93,13 +97,24 @@ resource 'MENU' (133) {
         "Duplicate Frame", noIcon, "D", noMark, plain;
         "Delete Frame", noIcon, noKey, noMark, plain;
         "-", noIcon, noKey, noMark, plain;
-        "Duration…", noIcon, noKey, noMark, plain;
+        "Duration\0xC9", noIcon, noKey, noMark, plain;
         "Move Left", noIcon, noKey, noMark, plain;
         "Move Right", noIcon, noKey, noMark, plain;
         "-", noIcon, noKey, noMark, plain;
         "Play", noIcon, noKey, noMark, plain;
         "Previous Frame", noIcon, noKey, noMark, plain;
         "Next Frame", noIcon, noKey, noMark, plain
+    }
+};
+
+resource 'MENU' (134) {
+    134, textMenuProc, allEnabled, enabled, "Palette",
+    {
+        "Edit Color\0xC9", noIcon, noKey, noMark, plain;
+        "Add Color", noIcon, noKey, noMark, plain;
+        "Remove Color", noIcon, noKey, noMark, plain;
+        "-", noIcon, noKey, noMark, plain;
+        "Index 0 Is Transparent", noIcon, noKey, noMark, plain
     }
 };
 
@@ -178,4 +193,24 @@ resource 'DITL' (132, "Frame Duration") {
         {16, 152, 32, 260}, StaticText { disabled, "milliseconds" },
         {46, 84, 64, 260}, CheckBox { enabled, "Apply to all frames" }
     }
+};
+
+/* The Finder: which icons are Immij's and its documents', and who owns them. */
+type 'IMMJ' as 'STR ';
+resource 'IMMJ' (0, "Owner") { "Immij 1.0" };
+
+resource 'BNDL' (128) {
+    'IMMJ', 0,
+    {
+        'ICN#', { 0, 128; 1, 129 },
+        'FREF', { 0, 128; 1, 129 }
+    }
+};
+
+resource 'FREF' (128) { 'APPL', 0, "" };
+resource 'FREF' (129) { 'IMJd', 1, "" };
+
+resource 'vers' (1) {
+    0x01, 0x00, release, 0x00, verUS, "1.0",
+    "1.0, \0xA9 Immij. A pixel art editor for classic Mac OS."
 };

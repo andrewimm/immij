@@ -86,6 +86,10 @@ The single-file `.imj` format, shared with the classic Mac OS version, is specif
 - `classic/build.sh` builds all three inside a Retro68 toolchain and makes `build/Immij.dsk`, an
   HFS disk with the apps and the samples.
 - `classic/Tests/run.sh` runs the core's tests with the address and undefined-behavior sanitizers.
+- `classic/Icons/make_icons.py` draws the Finder icons, pixel by pixel in the Mac's 16- and
+  256-color palettes and in black and white, and writes them to `classic/App/FinderIcons.r`.
+- `classic/Emulator/` runs the builds on Mac OS 9 in QEMU and tests them through the real mouse;
+  see its README.
 
 The tests read files the Swift core wrote, in `classic/Tests/fixtures/`, and must read each the
 way Swift does: the same art, the same verdict on every broken file, the same bytes when saved.

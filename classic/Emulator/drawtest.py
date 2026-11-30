@@ -16,10 +16,10 @@ def canvas():
     """The canvas's left and top on screen, found by where the grey desk ends."""
     img = vm.screen()
     y = 200
-    x = ORIGIN[0] + 113
+    x = ORIGIN[0] + 129
     while vm.pixel(img, x, y) == (184, 184, 184): x += 1
-    top = 60
-    while vm.pixel(img, x + 2, top) == (184, 184, 184) or top < ORIGIN[1]: top += 1
+    top = ORIGIN[1] + 1
+    while vm.pixel(img, x + 2, top) == (184, 184, 184): top += 1
     return x, top
 
 def away():
@@ -75,7 +75,7 @@ vm.click(*sw)
 away()
 c9 = vm.pixel(vm.screen(), *sw)
 check('the swatch became the drawing color', well() == c9, '%s vs %s' % (well(), c9))
-plus = (ORIGIN[0] + 112 - 8 - 16 + 8, ORIGIN[1] + 90 + 8)
+plus = (ORIGIN[0] + 128 - 8 - 16 + 8, ORIGIN[1] + 90 + 8)
 vm.click(*plus)
 vm.click(*at(12, 3))
 away()
@@ -103,7 +103,7 @@ vm.click(*at(30, 1))
 away()
 check('picking see-through leaves the drawing color', clear(sprite(30, 1)) and well() == before)
 keys('e')
-minus = (ORIGIN[0] + 112 - 8 - 32 - 2 + 8, ORIGIN[1] + 90 + 8)
+minus = (ORIGIN[0] + 128 - 8 - 32 - 2 + 8, ORIGIN[1] + 90 + 8)
 vm.click(*minus)
 vm.drag([at(16, 14), at(16, 18)])
 target = sprite(17, 16)
