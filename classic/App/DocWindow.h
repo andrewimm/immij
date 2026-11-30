@@ -1,5 +1,6 @@
 // A document's window: a sidebar of tools and colors, the sprite enlarged, and a caption.
 #pragma once
+#include "../Core/Palette.h"
 #include <Multiverse.h>
 #include "../Core/Editor.h"
 
@@ -54,6 +55,12 @@ public:
     void CanvasSize();
     /// The system Color Picker, for one palette color.
     void EditColor(int index);
+    /// Asks whether to keep index numbers or match colors, then replaces the palette.
+    void ReplacePalette(const immij::Palette &palette);
+    /// Reads a palette from a file and offers to replace this one with it.
+    void LoadPalette();
+    /// Saves the palette as GIMP's .gpl, or as a list of hex colors.
+    void ExportPalette(bool gpl);
 
     immij::Editor &Edits() { return *editor; }
 

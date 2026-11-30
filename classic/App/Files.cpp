@@ -6,7 +6,7 @@
 // Multiversal's File Manager takes FSSpecs that aren't const.
 #define SPEC(f) const_cast<FSSpec *>(&(f))
 
-enum { kErrorAlert = 129 };
+enum { kErrorAlert = 129, kReplaceAlert = 135 };
 
 void SetPString(Str255 out, const char *s) {
     out[0] = 0;
@@ -176,6 +176,15 @@ void ShowError(const char *problem, const char *advice) {
     StopAlert(kErrorAlert, AlertFilter());
 }
 
+int AskReplacePalette(ConstStr255Param name, const char *detail) {
+    Str255 d;
+    SetPString(d, detail);
+    ParamText(name, d, "\p", "\p");
+    InitCursor();
+    short item = CautionAlert(kReplaceAlert, AlertFilter(2));
+    return item == 1 ? 1 : item == 3 ? 2 : 0;
+}
+
 #if TARGET_API_MAC_CARBON
 
 /// NavGetDefaultDialogOptions, which Multiversal lacks: no flags, the default position.
@@ -202,7 +211,7 @@ static bool SpecFromReply(NavReplyRecord &reply, FSSpec *out) {
     return AEGetNthPtr(&reply.selection, 1, typeFSS, &keyword, &type, out, sizeof *out, &size) == noErr;
 }
 
-bool ChooseFileToOpen(FSSpec *out) {
+bool ChooseFileToOpen(FSSpec *out, bool) {
     NavDialogOptions options;
     DefaultOptions(options);
     NavReply reply;
@@ -212,12 +221,13 @@ bool ChooseFileToOpen(FSSpec *out) {
     return ok;
 }
 
-bool ChooseFileToSave(ConstStr255Param name, FSSpec *out) {
+bool ChooseFileToSave(ConstStr255Param name, FSSpec *out, const char *prompt, OSType type) {
     NavDialogOptions options;
     DefaultOptions(options);
     memcpy(options.savedFileName, name, name[0] + 1);
+    SetPString(options.message, prompt);
     NavReply reply;
-    if (NavPutFile(NULL, &reply.record, &options, NULL, kDocumentType, kCreator, NULL) != noErr) return false;
+    if (NavPutFile(NULL, &reply.record, &options, NULL, type, type == kDocumentType ? kCreator : kTextCreator, NULL) != noErr) return false;
     bool ok = reply.record.validRecord && SpecFromReply(reply.record, out);
     if (ok) NavCompleteSave(&reply.record, 0) /* kNavTranslateInPlace */;
     NavDisposeReply(&reply.record);
@@ -238,17 +248,19 @@ static pascal Boolean HideOtherFiles(CInfoPBPtr pb) {
     return true;
 }
 
-bool ChooseFileToOpen(FSSpec *out) {
+bool ChooseFileToOpen(FSSpec *out, bool anyFile) {
     static FileFilterUPP filter = NewFileFilterUPP(HideOtherFiles);
     StandardFileReply reply;
-    StandardGetFile(filter, -1, NULL, &reply);
+    StandardGetFile(anyFile ? NULL : filter, -1, NULL, &reply);
     if (reply.sfGood) *out = reply.sfFile;
     return reply.sfGood;
 }
 
-bool ChooseFileToSave(ConstStr255Param name, FSSpec *out) {
+bool ChooseFileToSave(ConstStr255Param name, FSSpec *out, const char *prompt, OSType) {
     StandardFileReply reply;
-    StandardPutFile("\pSave sprite as:", name, &reply);
+    Str255 p;
+    SetPString(p, prompt);
+    StandardPutFile(p, name, &reply);
     if (reply.sfGood) *out = reply.sfFile;
     return reply.sfGood;
 }
@@ -287,18 +299,18 @@ static OSErr WriteData(const FSSpec &file, const immij::Bytes &data) {
     return err;
 }
 
-static void MarkAsDocument(const FSSpec &file) {
+static void MarkAs(const FSSpec &file, OSType type, OSType creator) {
     FInfo info;
     if (FSpGetFInfo(SPEC(file), &info)) return;
-    info.fdType = kDocumentType;
-    info.fdCreator = kCreator;
+    info.fdType = type;
+    info.fdCreator = creator;
     FSpSetFInfo(SPEC(file), &info);
 }
 
-OSErr SaveWholeFile(const FSSpec &file, const immij::Bytes &data) {
+OSErr SaveWholeFile(const FSSpec &file, const immij::Bytes &data, OSType type, OSType creator) {
     FInfo info;
     if (FSpGetFInfo(SPEC(file), &info) == fnfErr) {
-        OSErr err = FSpCreate(SPEC(file), kCreator, kDocumentType, smSystemScript);
+        OSErr err = FSpCreate(SPEC(file), creator, type, smSystemScript);
         if (!err) err = WriteData(file, data);
         if (err) FSpDelete(SPEC(file));
         return err;
@@ -307,7 +319,7 @@ OSErr SaveWholeFile(const FSSpec &file, const immij::Bytes &data) {
     OSErr err = FSMakeFSSpec(file.vRefNum, file.parID, "\pImmij Save in Progress", &temp);
     if (err == noErr) FSpDelete(&temp);
     else if (err != fnfErr) return err;
-    err = FSpCreate(&temp, kCreator, kDocumentType, smSystemScript);
+    err = FSpCreate(&temp, creator, type, smSystemScript);
     if (!err) err = WriteData(temp, data);
     if (!err) {
         err = FSpExchangeFiles(&temp, SPEC(file));
@@ -315,6 +327,6 @@ OSErr SaveWholeFile(const FSSpec &file, const immij::Bytes &data) {
         if (err) err = WriteData(file, data);
     }
     FSpDelete(&temp);
-    if (!err) MarkAsDocument(file);
+    if (!err) MarkAs(file, type, creator);
     return err;
 }

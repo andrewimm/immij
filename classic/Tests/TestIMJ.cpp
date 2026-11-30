@@ -292,11 +292,13 @@ static void TestHostileFiles() {
 
 void RunDrawingTests();
 void RunEditorTests();
+void RunPaletteTests();
 
 int main(int argc, char **argv) {
     folder = argc > 1 ? argv[1] : "fixtures";
     RunDrawingTests();
     RunEditorTests();
+    RunPaletteTests();
     TestFixtures();
     TestCasesMatchSwift();
     TestDamageMatchesSwift();

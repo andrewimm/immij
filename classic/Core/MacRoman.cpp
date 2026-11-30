@@ -53,4 +53,42 @@ Bytes UTF8FromMacRoman(const Bytes &macRoman) {
     return out;
 }
 
+/// The code point starting at `p`, moving past it; -1 for a byte that doesn't start valid UTF-8.
+static long NextCodePoint(const uint8_t *&p, const uint8_t *end) {
+    uint8_t c = *p++;
+    if (c < 0x80) return c;
+    int extra = c >= 0xF0 && c <= 0xF4 ? 3 : c >= 0xE0 ? (c <= 0xEF ? 2 : -1) : c >= 0xC2 ? 1 : -1;
+    if (extra < 0 || end - p < extra) return -1;
+    long v = c & (0x3F >> extra);
+    for (int i = 0; i < extra; i++) {
+        if ((p[i] & 0xC0) != 0x80) return -1;
+        v = (v << 6) | (p[i] & 0x3F);
+    }
+    static const long least[4] = {0, 0x80, 0x800, 0x10000};
+    if (v < least[extra] || v > 0x10FFFF || (v >= 0xD800 && v <= 0xDFFF)) return -1;
+    p += extra;
+    return v;
+}
+
+static long CodePointOf(const char *utf8) {
+    const uint8_t *p = (const uint8_t *)utf8;
+    return NextCodePoint(p, p + strlen(utf8));
+}
+
+Bytes MacRomanFromUTF8(const Bytes &utf8) {
+    Bytes out;
+    const uint8_t *p = utf8.data(), *end = p + utf8.size();
+    while (p < end && out.size() < 255) {
+        long v = NextCodePoint(p, end);
+        uint8_t b = '?';
+        if (v >= 0 && v < 0x80) b = (uint8_t)v;
+        else if (v == 0x2126) b = 0xBD;  // OHM SIGN, which Mac OS Roman shares with Omega
+        else
+            for (int i = 0; i < 128; i++)
+                if (CodePointOf(kHigh[i]) == v) b = (uint8_t)(0x80 + i);
+        out.push_back(b);
+    }
+    return out;
+}
+
 }  // namespace immij

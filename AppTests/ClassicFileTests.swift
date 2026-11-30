@@ -41,4 +41,11 @@ import UniformTypeIdentifiers
         let back = try SpriteDocument.read(FileWrapper(url: url), type: .immijClassic)
         #expect(back.tracing?.image.data == sprite.tracing?.image.data && back.palette.name == sprite.palette.name)
     }
+
+    /// Palette > Load From File takes the palette of a classic sprite too.
+    @Test @MainActor func paletteLoadsFromAClassicSprite() throws {
+        let url = Self.fixtures.appending(path: "unicode.imj")
+        #expect(try PaletteLibrary.load(from: url) == IMJ.decode(Data(contentsOf: url)).palette)
+        #expect(PaletteExport.importTypes.contains(.immijClassic))
+    }
 }

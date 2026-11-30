@@ -51,6 +51,7 @@ final class PaletteLibrary {
             return try SpriteFile.read(wrapper: FileWrapper(url: url)).palette
         }
         let data = try Data(contentsOf: url)
+        if url.pathExtension.lowercased() == "imj" { return try IMJ.decode(data).palette }
         if let png = try? PNG.decodeIndexed(data) { return Palette(name: name, colors: png.colors) }
         if ["png", "gif", "tif", "tiff", "bmp"].contains(url.pathExtension.lowercased()) {
             return try ImageImport.sprite(from: data, name: name).palette

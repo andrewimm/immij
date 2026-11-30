@@ -1,6 +1,7 @@
 // The editor: strokes must leave exactly the pixels the modern app's would, and undo must put
 // back exactly what was there.
 #include <string.h>
+#include <sstream>
 #include "../Core/Editor.h"
 #include "../Core/IMJ.h"
 #include "Check.h"
@@ -312,7 +313,18 @@ static void TestStructureMatchesSwift(const char *fixture) {
         else if (!strcmp(op, "removecolor")) e->RemoveColor(a);
         else if (!strcmp(op, "movecolor")) e->MoveColor(a, b);
         else if (!strcmp(op, "transparent")) e->SetIndexZeroTransparent(a);
-        else if (!strcmp(op, "resize")) {
+        else if (!strcmp(op, "replace")) {
+            std::istringstream in(line);
+            std::string word, mode, name, colors;
+            in >> word >> mode >> name >> colors;
+            Palette p;
+            p.name = Hex(name);
+            Bytes rgb = Hex(colors);
+            for (size_t i = 0; i + 2 < rgb.size(); i += 3) p.colors.push_back(Color{rgb[i], rgb[i + 1], rgb[i + 2]});
+            e->foreground = (int)e->doc.colors.size() - 1;
+            e->ReplacePalette(p, mode == "match");
+            CHECK(e->foreground < (int)e->doc.colors.size() && e->background < (int)e->doc.colors.size(), "colors in range");
+        } else if (!strcmp(op, "resize")) {
             double ax, ay;
             sscanf(line.c_str(), "%*s %d %d %lf %lf", &a, &b, &ax, &ay);
             e->ResizeCanvas(a, b, ax, ay);
@@ -568,6 +580,7 @@ void RunEditorTests() {
     TestStructureMatchesSwift("structure.txt");
     TestStructureMatchesSwift("palette.txt");
     TestStructureMatchesSwift("canvas.txt");
+    TestStructureMatchesSwift("replace.txt");
     TestStructureSelection();
     TestStrokesMatchTheWholeStrokeRule();
     TestUndoRestoresExactly();

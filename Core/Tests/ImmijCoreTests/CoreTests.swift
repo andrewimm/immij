@@ -1640,11 +1640,276 @@ func expectedRGBA(_ b: IndexedBitmap, _ p: Palette) -> [UInt8] {
         return out.joined(separator: "\n") + "\n"
     }
 
+    /// Replacing the palette, keeping index numbers or matching colors, with palettes of every
+    /// size from 1 to 256 and names Mac OS Roman can and can't hold.
+    static func replace() -> String {
+        var r = DrawingFixtures.RNG(state: 1999)
+        var out = ["# file, then replace keep|match <name as UTF-8 hex> <colors as hex> = fnv of the .imj"]
+        let names = ["Sweetie 16", "Café", "日本の色", "🎨", "", "Grayscale 16", "a\u{2014}b"]
+        let s = IMJTests().samples()
+        for (file, start) in [("sample", s[1]), ("tiles", s[4]), ("unicode", s[3]), ("picture", s[6])] {
+            var sprite = start
+            out.append("file \(file)")
+            for _ in 0..<40 {
+                let n = r.next(8) == 0 ? 256 : r.next(6) == 0 ? 1 : r.range(1, 40)
+                var colors = (0..<n).map { _ in RGB(UInt8(r.next(256)), UInt8(r.next(256)), UInt8(r.next(256))) }
+                // Some colors exactly as they were, so matches tie and land exactly.
+                for i in 0..<min(n, sprite.palette.count) where r.next(3) == 0 { colors[i] = sprite.palette[r.next(sprite.palette.count)] }
+                let p = Palette(name: names[r.next(names.count)], colors: colors), match = r.next(2) == 1
+                sprite.replacePalette(with: p, mode: match ? .matchColors : .keepIndices)
+                out.append("replace \(match ? "match" : "keep") \(PaletteTextFixtures.hex(Array(p.name.utf8))) \(PaletteTextFixtures.hex(colors.flatMap { [$0.r, $0.g, $0.b] })) = \(IMJFixtures.fnv([UInt8](IMJ.encode(sprite))))")
+            }
+        }
+        return out.joined(separator: "\n") + "\n"
+    }
+
     @Test func structureFixturesAreCurrent() throws {
-        for (name, text) in [("structure.txt", Self.structure()), ("macroman.txt", Self.macRoman()), ("palette.txt", Self.palette()), ("canvas.txt", Self.canvas())] {
+        for (name, text) in [("structure.txt", Self.structure()), ("macroman.txt", Self.macRoman()), ("palette.txt", Self.palette()),
+                             ("canvas.txt", Self.canvas()), ("replace.txt", Self.replace())] {
             let url = IMJFixtures.folder.appending(path: name), data = Data(text.utf8)
             if ProcessInfo.processInfo.environment["IMMIJ_WRITE_FIXTURES"] != nil { try data.write(to: url) }
             #expect(try Data(contentsOf: url) == data, "\(name) is out of date: run with IMMIJ_WRITE_FIXTURES=1")
         }
+    }
+}
+
+/// Palette files from other tools as PaletteText.parse reads them, its exports, and Mac OS Roman
+/// for palette names, so classic Immij's PaletteText.cpp can match them byte for byte.
+/// IMMIJ_WRITE_FIXTURES=1 writes palettetext.txt; otherwise this checks it's current.
+@Suite struct PaletteTextFixtures {
+    static func hex(_ b: [UInt8]) -> String { b.isEmpty ? "-" : b.map { String(format: "%02x", $0) }.joined() }
+
+    static func result(_ data: [UInt8], fallback: String) -> String {
+        do {
+            let p = try PaletteText.parse(Data(data), fallbackName: fallback)
+            return "ok \(hex(Array(p.name.utf8))) \(hex(p.colors.flatMap { [$0.r, $0.g, $0.b] }))"
+        } catch PaletteText.Failure.tooMany(let n) {
+            return "toomany \(n)"
+        } catch {
+            return "unrecognised"
+        }
+    }
+
+    typealias RNG = DrawingFixtures.RNG
+    static func pick<T>(_ r: inout RNG, _ a: [T]) -> T { a[r.next(a.count)] }
+
+    static let spaces = [" ", " ", " ", "  ", "\t", " \t ", "\u{A0}", "\u{3000}", "\u{2003}", "\u{202F}"]
+    static let newlines = ["\n", "\n", "\n", "\r\n", "\r", "\u{2028}", "\u{85}", "\u{0B}", "\u{0C}", "\u{2029}"]
+    static let names = ["Sweetie 16", "Pico", "Café Olé", "日本の色", "Ünïcödé ✨", "  ", "Name: nested", "🎨 Art", "x", "Endesga\t32", "a\u{A0}b"]
+    static let oddNumbers = ["007", "+5", "-0", "-1", "", "256", "300", "12a", "\u{663}", "1.5", "0x10", "99999999999999999999", "٠", "+", "-", "00255"]
+
+    static func number(_ r: inout RNG) -> String { r.next(12) == 0 ? pick(&r, oddNumbers) : String(r.next(256)) }
+
+    static func triple(_ r: inout RNG) -> String {
+        let sep = pick(&r, spaces)
+        var tokens = [number(&r), number(&r), number(&r)]
+        if r.next(15) == 0 { tokens.removeLast() }
+        if r.next(3) == 0 { tokens.append(pick(&r, ["Untitled", "#123456", "Black Cat", "9", "\t#ABCDEF"])) }
+        let lead = r.next(6) == 0 ? pick(&r, spaces) : "", trail = r.next(6) == 0 ? pick(&r, spaces) : ""
+        return lead + tokens.joined(separator: sep) + trail
+    }
+
+    static func count(_ r: inout RNG) -> Int { r.next(6) == 0 ? (r.next(2) == 0 ? r.range(254, 262) : r.range(300, 340)) : r.range(0, 20) }
+
+    static func gpl(_ r: inout RNG) -> [String] {
+        var lines = [pick(&r, ["GIMP Palette", "GIMP Palette", "GIMP Palette", " GIMP Palette\t", "GIMP palette", "\u{A0}GIMP Palette", "GIMP Palette "])]
+        let nameLines = ["Name: \(pick(&r, names))", "Name:\(pick(&r, names))", "Name:   \(pick(&r, names))  ", "Name:", "name: lower", "Name: \(pick(&r, names))"]
+        if r.next(4) != 0 { lines.append(pick(&r, nameLines)) }
+        if r.next(2) == 0 { lines.append(pick(&r, ["Columns: 8", "Columns: 16", "Columns:0"])) }
+        if r.next(2) == 0 { lines.append(pick(&r, ["#", "# comment", "#12 34 56"])) }
+        for _ in 0..<count(&r) {
+            lines.append(triple(&r))
+            if r.next(20) == 0 { lines.append(pick(&r, ["", "   ", "\t", "# note", pick(&r, nameLines)])) }
+        }
+        return lines
+    }
+
+    static func jasc(_ r: inout RNG) -> [String] {
+        let n = count(&r)
+        var lines = [pick(&r, ["JASC-PAL", "JASC-PAL", "JASC-PAL", " JASC-PAL ", "jasc-pal"]), "0100", String(n)]
+        if r.next(8) == 0 { lines.remove(at: r.range(1, 2)) }
+        for _ in 0..<n {
+            lines.append(triple(&r))
+            if r.next(25) == 0 { lines.append(pick(&r, ["", "  ", "garbage"])) }
+        }
+        return lines
+    }
+
+    static func hexColor(_ r: inout RNG) -> String {
+        let digits = String(format: "%02x%02x%02x", r.next(256), r.next(256), r.next(256))
+        return pick(&r, ["#" + digits, digits, "#" + digits.uppercased(), digits.uppercased(), "  #" + digits + " ", "\u{A0}" + digits])
+    }
+
+    static func hexList(_ r: inout RNG) -> [String] {
+        var lines: [String] = []
+        for _ in 0..<max(1, count(&r)) {
+            lines.append(hexColor(&r))
+            if r.next(12) == 0 { lines.append(pick(&r, ["; comment", ";", "", "  ", " ; indented"])) }
+            if r.next(40) == 0 { lines.append(pick(&r, ["#abc", "abcdefg", "#GGHHII", "# aabbcc", "aabbcc ; note", "0xaabbcc", "##aabbcc", "aabbc", "aab\u{A0}bcc"])) }
+        }
+        return lines
+    }
+
+    static func jsonString(_ r: inout RNG, _ s: String) -> String {
+        var out = "\""
+        for c in s.unicodeScalars {
+            switch c {
+            case "\"": out += "\\\""
+            case "\\": out += "\\\\"
+            case "\n": out += "\\n"
+            case "\t": out += r.next(2) == 0 ? "\\t" : "\\u0009"
+            case "é": out += r.next(2) == 0 ? "\\u00e9" : "é"
+            case "🎨": out += r.next(2) == 0 ? "\\ud83c\\udfa8" : "🎨"
+            case "/": out += r.next(2) == 0 ? "\\/" : "/"
+            default: out.unicodeScalars.append(c)
+            }
+        }
+        return out + "\""
+    }
+
+    static func json(_ r: inout RNG) -> String {
+        let ws = { (r: inout RNG) in pick(&r, ["", "", " ", "\n", "\t", "\r\n", "  \n  "]) }
+        let n = r.next(10) == 0 ? pick(&r, [0, 257, 256]) : r.range(1, 20)
+        var colors: [String] = []
+        for _ in 0..<n {
+            let odd = r.next(30) == 0
+            let color = odd ? pick(&r, [" #a1b2c3", "#12345", "a1b2c3\u{A0}"]) : hexColor(&r)
+            colors.append(jsonString(&r, color))
+        }
+        if r.next(25) == 0, !colors.isEmpty { colors[0] = pick(&r, ["12", "null", "[]", "\"#zzzzzz\""]) }
+        var members: [String] = []
+        let jsonNames: [String] = names + ["a/b", "line\nbreak", "q\"uote", "back\\slash", "tab\there"]
+        if r.next(20) != 0 {
+            let value: String = r.next(25) == 0 ? "5" : jsonString(&r, pick(&r, jsonNames))
+            let a = ws(&r), b = ws(&r)
+            members.append("\"name\"" + a + ":" + b + value)
+        }
+        if r.next(20) != 0 {
+            var items: [String] = []
+            for c in colors { let a = ws(&r), b = ws(&r); items.append(a + c + b) }
+            let a = ws(&r), b = ws(&r)
+            members.append("\"colors\"" + a + ":" + b + "[" + items.joined(separator: ",") + "]")
+        }
+        for _ in 0..<r.next(3) {
+            members.append(pick(&r, ["\"version\": 1", "\"tags\": [\"a\", {\"b\": null}]", "\"ok\": true", "\"n\": -1.5e3", "\"o\": {}", "\"s\": \"\\u0041\"", "\"z\": 0.25", "\"f\": false"]))
+        }
+        for i in 0..<members.count { let j = r.next(members.count); members.swapAt(i, j) }
+        let w1 = ws(&r), w2 = ws(&r), w3 = ws(&r), w4 = ws(&r), w5 = ws(&r)
+        var text: String = w1 + "{" + w2
+        text += members.joined(separator: "," + w3)
+        text += w4 + "}" + w5
+        switch r.next(30) {
+        case 0: text = text.replacingOccurrences(of: "]", with: ",]")
+        case 1: text += "x"
+        case 2: text = "[" + text + "]"
+        case 3: text = text.replacingOccurrences(of: "\"name\"", with: "'name'")
+        case 4: text = "// palette\n" + text
+        case 5: text = text.replacingOccurrences(of: "Pico", with: "Pi\tco")
+        case 6: text = text.replacingOccurrences(of: "\"version\": 1", with: "\"version\": 01")
+        case 7: text = text.replacingOccurrences(of: "true", with: "True")
+        default: break
+        }
+        return text
+    }
+
+    static let badUTF8: [[UInt8]] = [[0xFF], [0xC0, 0x80], [0xED, 0xA0, 0x80], [0xE2, 0x82], [0x80], [0xF4, 0x90, 0x80, 0x80], [0xC3]]
+
+    static func file(_ r: inout RNG) -> [UInt8] {
+        var bytes: [UInt8]
+        switch r.next(9) {
+        case 0, 1: bytes = Array(join(&r, gpl(&r)).utf8)
+        case 2, 3: bytes = Array(join(&r, jasc(&r)).utf8)
+        case 4, 5: bytes = Array(join(&r, hexList(&r)).utf8)
+        case 6, 7: bytes = Array(json(&r).utf8)
+        default: bytes = (0..<r.next(24)).map { _ in UInt8(pick(&r, [r.next(256), 0x0A, 0x20, 0x30 + r.next(10), 0x61 + r.next(6), 0x23])) }
+        }
+        if r.next(30) == 0 { bytes = [0xEF, 0xBB, 0xBF] + bytes }
+        if r.next(30) == 0 { bytes.insert(contentsOf: pick(&r, badUTF8), at: r.next(bytes.count + 1)) }
+        if r.next(12) == 0, !bytes.isEmpty {
+            for _ in 0..<r.range(1, 3) {
+                switch r.next(3) {
+                case 0: bytes.remove(at: r.next(bytes.count))
+                case 1: bytes.insert(pick(&r, [0x0A, 0x0D, 0x20, 0x09, 0x23, 0x3B, 0x30, 0x7B, 0x22, 0x00]), at: r.next(bytes.count + 1))
+                default: bytes[r.next(bytes.count)] = UInt8(r.range(0x20, 0x7E))
+                }
+                if bytes.isEmpty { break }
+            }
+        }
+        return bytes
+    }
+
+    static func join(_ r: inout RNG, _ lines: [String]) -> String {
+        let mixed = r.next(6) == 0, nl = pick(&r, newlines)
+        var text = ""
+        for (i, line) in lines.enumerated() { text += line + (i == lines.count - 1 && r.next(3) == 0 ? "" : mixed ? pick(&r, newlines) : nl) }
+        return text
+    }
+
+    static let handPicked: [String] = [
+        "", "\n", "GIMP Palette", "GIMP Palette\n", "GIMP Palette\nName: Only a name\n", "GIMP Palette\n0 0 0",
+        "JASC-PAL\n0100\n1\n255 0 0\n", "JASC-PAL\n255 0 0\n0 255 0\n1 2 3\n", "#FFFFFF", "ffffff\n000000",
+        "; only a comment", "{\"name\":\"J\",\"colors\":[\"#010203\"]}", "{\"name\":\"J\",\"colors\":[]}", "{}", "[]", "123456",
+        "{\"colors\":[\"#010203\"],\"name\":\"\"}", "  {\"name\":\"J\",\"colors\":[\"010203\"]}  ", "{\"name\":\"J\",\"colors\":[\"\u{A0}#010203\"]}",
+        "{\"name\":\"tab\there\",\"colors\":[\"#010203\"]}", "{\"name\":\"\\ud800\",\"colors\":[\"#010203\"]}", "{\"name\":\"J\",\"name\":\"K\",\"colors\":[\"#010203\"]}",
+        "GIMP Palette\r\nName: CRLF\r\n1 2 3\r\n", "GIMP Palette\rName: CR\r1 2 3\r", "\u{FEFF}GIMP Palette\n1 2 3", "\u{FEFF}#010203",
+        "GIMP Palette\nName: a\nName: b\n1 2 3", "GIMP Palette\nName:\t\u{A0}spaced\u{3000}\n1 2 3", "GIMP Palette\n-0 +0 00\n", "GIMP Palette\n1\u{85}2 3\n4 5 6",
+        "#0a0B0c\n;\n  ; x\n#0D0e0F", "#01020\n", "GIMP Palette\n\u{663} 1 1\n2 2 2", "GIMP Palette\n1 2 3\u{2028}4 5 6", "GIMP Palette\u{2029}1 2 3",
+        "{\"name\":\"J\",\"colors\":[\"#010203\"]}\n", "{\"name\":\"J\",\"colors\":[\"#010203\"],}", "{\"name\":\"\\u0000\",\"colors\":[\"#010203\"]}",
+        "{\"name\":\"J\",\"colors\":[\"#010203\"], \"x\": 1e400}", "{\"name\":\"J\",\"colors\":[\"#010203\"], \"x\": -0}", "{\"name\":\"J\",\"colors\":[\"#010203\"], \"x\": 1.}",
+        "{\"name\":\"J\",\"colors\":[\"#010203\"], \"x\": .5}", "{\"name\":\"J\",\"colors\":[\"#010203\"], \"x\": [1,]}", "{\"name\":\"J\",\"colors\":[\"#010203\"]}\u{0}",
+        "{\"name\":\"J\",\"colors\":[\"#010203\"] \"x\":1}", "{\"name\":\"J\" , \"colors\" : [ \"#010203\" , \"#040506\" ] }", "{\"name\":\"\\x41\",\"colors\":[\"#010203\"]}",
+        "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":01}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":-01}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":1e}",
+        "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":1e+}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":1E5}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":1.e5}",
+        "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":+1}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":-}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":0x10}",
+        "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":Infinity}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":NaN}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":-Infinity}",
+        "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":1.5.5}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":00}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":-.5}",
+        "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":1_000}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":{\"b\":1,}}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":[,]}",
+        "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":[1,,2]}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":{,}}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":null}",
+        "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":nul}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":true }", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":\"\\u00\"}",
+        "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":\"\\uD83C\\uDFA8\"}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":\"\u{7F}\"}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":\"\u{1F}\"}",
+        "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":\"\\a\"}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":\"\\U0041\"}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":[1 2]}",
+        "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":{\"a\" 1}}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":{\"a\":}}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":-0.0e-0}",
+        "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":1e05}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":0.0000}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":123456789012345678901234567890}",
+        "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":[]}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":{}}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":\"\\ud83c\"}",
+        "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":\"\\ud83c\\u0041\"}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":\"\u{FEFF}\"}", "{\"name\":\"J\",\"colors\":[\"#010203\"],\"x\":\"\\udfa8\\ud83c\"}",
+        "\u{FEFF}{\"name\":\"J\",\"colors\":[\"#010203\"]}", "{\"name\":null,\"colors\":[\"#010203\"]}", "{\"name\":\"J\",\"colors\":[\"#010203\",null]}",
+        "{\"na\\u006de\":\"K\",\"colors\":[\"#010203\"]}", "\"#010203\"", "{\"name\":\"J\",\"colors\":[\"#010203\"],,}",
+        "{,\"name\":\"J\",\"colors\":[\"#010203\"]}", "{\"name\":\"J\",\u{C}\"colors\":[\"#010203\"]}", "{\"name\":\"J\",\u{A0}\"colors\":[\"#010203\"]}",
+        "{\"name\":\"J\",\"colors\":[\"#010203\",]  ,  }", "{\"name\":\"J\",\"colors\":[\"#010203\"]}{}", "{\"name\":\"J\",\"colors\":[\"#010203\"]} ,",
+        "{\"colors\":[\"#010203\"],\"name\":\"A\",\"name\":5}", "{\"colors\":[\"#010203\"],\"colors\":5,\"name\":\"A\"}", "{\"name\":\"\\udfa8\\ud83c\",\"colors\":[\"#010203\"]}",
+        "{\"name\":\"\\ud83c\",\"colors\":[\"#010203\"]}", "{\"name\":\"J\",\"colors\":[\"#010203\"]}\u{A}\u{A}", "{\"name\":\"J\",\"colors\":[\"#010203\"]}\u{B}",
+        "{\"name\":\"J\",\"colors\":[\"#010203\"]}\u{2028}", "\u{FEFF}\u{FEFF}#010203", "#010203\u{FEFF}",
+        " \u{FEFF}#010203", "\u{FEFF}\u{A}#010203", "{\"name\":\"J\",\"colors\":[\" #010203\u{9}\"]}",
+        "{\"name\":\"J\",\"colors\":[\"#010203 \u{3000}\"]}", "GIMP Palette\u{A}1 2 3 \u{301}", "GIMP Palette\u{A}1\u{A0}\u{301} 2 3",
+        "GIMP Palette\u{A}1 2 3\u{D}\u{A}\u{D}\u{A}", "JASC-PAL\u{A}\u{A}0100\u{A}\u{A}1\u{A}1 2 3",
+    ]
+
+    static func cases() -> String {
+        var r = RNG(state: 1986)
+        var out = ["# parse <file as hex> <fallback name as UTF-8 hex> = ok <name> <colors> | toomany <n> | unrecognised",
+                   "# gpl|hexlist <name> <colors> = <file as hex>; roman <code point> = <Mac OS Roman bytes>, for every code point Mac OS Roman holds"]
+        let fallbacks = ["Sweetie", "my palette", "Café", "палитра", ""]
+        for text in handPicked { out.append("parse \(hex(Array(text.utf8))) \(hex(Array("hand".utf8))) = \(result(Array(text.utf8), fallback: "hand"))") }
+        for _ in 0..<2000 {
+            let bytes = file(&r), fallback = pick(&r, fallbacks)
+            out.append("parse \(hex(bytes)) \(hex(Array(fallback.utf8))) = \(result(bytes, fallback: fallback))")
+        }
+        for _ in 0..<60 {
+            let colors = (0..<r.range(1, 40)).map { _ in RGB(UInt8(r.next(256)), UInt8(r.next(256)), UInt8(r.next(256))) }
+            let p = Palette(name: pick(&r, names), colors: colors), args = "\(hex(Array(p.name.utf8))) \(hex(colors.flatMap { [$0.r, $0.g, $0.b] }))"
+            out.append("gpl \(args) = \(hex(Array(PaletteText.gpl(p).utf8)))")
+            out.append("hexlist \(args) = \(hex(Array(PaletteText.hexList(p).utf8)))")
+        }
+        for v in 0...0x2FFFF where !(0xD800...0xDFFF).contains(v) {
+            let bytes = IMJ.macRoman(String(Unicode.Scalar(UInt32(v))!))
+            if bytes != [0x3F] || v == 0x3F { out.append("roman \(String(format: "%04x", v)) = \(hex(bytes))") }
+        }
+        return out.joined(separator: "\n") + "\n"
+    }
+
+    @Test func fixturesAreCurrent() throws {
+        let url = IMJFixtures.folder.appending(path: "palettetext.txt"), data = Data(Self.cases().utf8)
+        if ProcessInfo.processInfo.environment["IMMIJ_WRITE_FIXTURES"] != nil { try data.write(to: url) }
+        #expect(try Data(contentsOf: url) == data, "palettetext.txt is out of date: run with IMMIJ_WRITE_FIXTURES=1")
     }
 }

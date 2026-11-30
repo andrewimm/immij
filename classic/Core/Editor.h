@@ -4,6 +4,7 @@
 #pragma once
 #include "Document.h"
 #include "Drawing.h"
+#include "Palette.h"
 
 namespace immij {
 
@@ -21,6 +22,7 @@ struct Op {
     std::vector<Cel> column;  // kInsertFrame, kRemoveFrame: each layer's cel
     std::vector<Color> colors[2];  // kColors before and after, with index 0's transparency
     bool transparent[2] = {true, true};
+    Bytes paletteName[2], paletteUnicodeName[2];  // kColors before and after
     std::vector<immij::Bytes> tiles[2];  // kTiles before and after
     std::vector<Document> other;  // kDocument: the whole other document, swapped in and out
     size_t Size() const;
@@ -102,6 +104,9 @@ public:
     /// Colors 1 and up; `to` is the color's final index.
     void MoveColor(int from, int to);
     void SetIndexZeroTransparent(bool on);
+    /// Takes on another palette, colors and name. Pixels keep their index numbers, or move to the
+    /// new color nearest their old one; either way index 0 stays 0.
+    void ReplacePalette(const Palette &palette, bool matchColors);
 
     bool CanUndo() const { return undone < history.size(); }
     bool CanRedo() const { return undone > 0; }

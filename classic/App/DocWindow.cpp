@@ -2,6 +2,8 @@
 #include <string.h>
 #include "../Compat/Accessors.h"
 #include "../Core/IMJ.h"
+#include "../Core/MacRoman.h"
+#include <stdio.h>
 #include "Files.h"
 
 using namespace immij;
@@ -1698,6 +1700,79 @@ void DocWindow::EditColor(int i) {
     auto channel = [](unsigned short v) { return (uint8_t)((v * 255L + 32767) / 65535); };
     editor->SetColor(i, Color{channel(chosen.red), channel(chosen.green), channel(chosen.blue)});
     Changed();
+}
+
+void DocWindow::ReplacePalette(const immij::Palette &p) {
+    Bytes roman = MacRomanFromUTF8(p.name);
+    Str255 name;
+    name[0] = (unsigned char)roman.size();
+    memcpy(name + 1, roman.data(), roman.size());
+    int had = (int)editor->doc.colors.size(), has = (int)p.colors.size();
+    char detail[128];
+    if (has < had)
+        snprintf(detail, sizeof detail, "It has %d colors instead of %d, so some artwork colors will merge.", has, had);
+    else
+        snprintf(detail, sizeof detail, "Keep index numbers for a palette swap, or match colors to preserve how the art looks.");
+    int choice = AskReplacePalette(name, detail);
+    if (!choice) return;
+    editor->ReplacePalette(p, choice == 1);
+    Changed();
+}
+
+void DocWindow::LoadPalette() {
+    FSSpec spec;
+    if (!ChooseFileToOpen(&spec, true)) return;
+    Bytes bytes;
+    OSErr err = ReadWholeFile(spec, bytes);
+    if (err) {
+        ShowError("The file couldn't be read.", err == memFullErr ? "There isn't enough memory to read it." : "It may be damaged, or in use.");
+        return;
+    }
+    // A sprite lends its palette; anything else is read as a palette file, named after itself.
+    immij::Palette p;
+    Document doc;
+    if (ReadIMJ(bytes.data(), bytes.size(), doc, (uint32_t)MaxBlock() / 3) == kIMJOK) {
+        p = PaletteOf(doc);
+    } else {
+        Bytes name(spec.name + 1, spec.name + 1 + spec.name[0]);
+        for (size_t i = name.size(); i-- > 1;)
+            if (name[i] == '.') {
+                name.resize(i);
+                break;
+            }
+        int count = 0;
+        PaletteResult r = ReadPalette(bytes.data(), bytes.size(), UTF8FromMacRoman(name), p, &count);
+        if (r == kPaletteTooMany) {
+            char problem[96];
+            snprintf(problem, sizeof problem, "The palette has %d colors; Immij supports up to 256.", count);
+            ShowError(problem, "Remove some colors in another app, then load it again.");
+            return;
+        }
+        if (r != kPaletteOK) {
+            ShowError("This isn't a palette Immij can read.",
+                      "Immij reads GIMP (.gpl), JASC (.pal), hex list and Immij palette files, and the palettes of .imj sprites.");
+            return;
+        }
+    }
+    ReplacePalette(p);
+}
+
+void DocWindow::ExportPalette(bool gpl) {
+    // Named after the palette, as the modern app does: at most 31 characters, no colons.
+    const Bytes &paletteName = editor->doc.paletteName;
+    Str255 name;
+    name[0] = 0;
+    for (size_t i = 0; i < paletteName.size() && name[0] < 27; i++) name[++name[0]] = paletteName[i] == ':' ? '-' : paletteName[i];
+    if (!name[0]) AppendPString(name, "Palette");
+    AppendPString(name, gpl ? ".gpl" : ".hex");
+    FSSpec target;
+    if (!ChooseFileToSave(name, &target, gpl ? "Export palette as GPL:" : "Export palette as hex:", kTextType)) return;
+    // Each system's own line endings: return on classic Mac OS, line feed on Mac OS X.
+    const char *newline = HasAquaMenus() ? "\n" : "\r";
+    immij::Palette p = PaletteOf(editor->doc);
+    OSErr err = SaveWholeFile(target, gpl ? PaletteGPL(p, newline) : PaletteHexList(p, newline), kTextType, kTextCreator);
+    if (err)
+        ShowError("The palette couldn't be exported.", err == dskFulErr ? "The disk is full." : err == wPrErr || err == vLckdErr ? "The disk is locked." : "Try saving it somewhere else.");
 }
 
 bool DocWindow::Key(char c, short modifiers) {

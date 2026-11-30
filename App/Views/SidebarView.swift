@@ -250,7 +250,7 @@ struct Swatch: View {
 
 /// A palette as a text file, for `fileExporter`.
 struct PaletteExport: FileDocument {
-    static let importTypes: [UTType] = [.immijSprite, .json, .plainText, .png, .gif]
+    static let importTypes: [UTType] = [.immijSprite, .immijClassic, .json, .plainText, .png, .gif]
         + ["gpl", "pal", "hex"].compactMap { UTType(filenameExtension: $0) }
     static let readableContentTypes: [UTType] = [.plainText]
     static var writableContentTypes: [UTType] { ["gpl", "hex"].compactMap { UTType(filenameExtension: $0) } }

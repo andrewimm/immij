@@ -6,6 +6,6 @@ set(CMAKE_CXX_STANDARD 17)
 # and a disk image holding it.
 add_application(Immij
     Main.cpp DocWindow.cpp Files.cpp
-    ../Core/Document.cpp ../Core/IMJ.cpp ../Core/Drawing.cpp ../Core/Editor.cpp ../Core/MacRoman.cpp
+    ../Core/Document.cpp ../Core/IMJ.cpp ../Core/Drawing.cpp ../Core/Editor.cpp ../Core/MacRoman.cpp ../Core/Palette.cpp
     Immij.r FinderIcons.r
     CREATOR "IMMJ")

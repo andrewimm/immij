@@ -34,5 +34,8 @@ sample Tests/fixtures/unicode.imj "Tracing and Unicode"
 sample Tests/fixtures/many.imj "Many"
 sample Tests/fixtures/case-version-2.imj "From the Future"
 sample Tests/fixtures/case-cel-row-too-long.imj "Damaged"
+# A palette as it arrives from the web: a .gpl text file, with Unix line endings.
+$H/hmkdir ":Palettes"
+$H/hcopy -r Samples/Palettes/Sunset.gpl ":Palettes:Sunset.gpl" && $H/hattrib -t TEXT -c ttxt ":Palettes:Sunset.gpl"
 $H/humount > /dev/null
 echo "disk: $disk"

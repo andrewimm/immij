@@ -130,7 +130,7 @@ cy = w.t + 1
 while vm.pixel(img, cx + 2, cy) == (184, 184, 184): cy += 1
 see_through = (cx + 8 + 4, cy + 8 + 4)  # sprite pixel (1, 1), empty in Sprout's frame 1
 check('the corner starts see-through', vm.pixel(img, *see_through) in ((255, 255, 255), (204, 204, 204)))
-vm.drag([(333, 9), (333, 20), (353, 81)])
+vm.drag([(333, 9), (333, 20), (353, 157)])  # Palette > Index 0 Is Transparent
 away(w)
 img = vm.screen()
 check('turning off transparency shows color 0', vm.pixel(img, *see_through) == (0, 0, 0), str(vm.pixel(img, *see_through)))

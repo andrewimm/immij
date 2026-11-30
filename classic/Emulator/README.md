@@ -53,6 +53,8 @@ and opens samples.
   moves, nudges and clears.
 - `menutest.py` uses a command from each menu through the menu bar: Layer, Frame, Palette, Edit
   and Sprite.
+- `palettetest.py` replaces the palette with a built-in one, loads `:Palettes:Sunset.gpl` from
+  the Immij disk, exports it to the Desktop and loads the export back, then undoes it all.
 - `roundtrip.sh` makes a sprite in Immij on Mac OS 9 (`roundtrip.py`: New, draw, Canvas Size,
   Save As), then copies it out of the emulator's disk, which macOS mounts read-only, to
   `build/vm/Roundtrip.imj` for the Swift core to check.

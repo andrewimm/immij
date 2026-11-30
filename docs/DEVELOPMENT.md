@@ -94,9 +94,11 @@ The single-file `.imj` format, shared with the classic Mac OS version, is specif
 The tests read files the Swift core wrote, in `classic/Tests/fixtures/`, and must read each the
 way Swift does: the same art, the same verdict on every broken file, the same bytes when saved.
 `drawing.txt` holds Swift's results for lines, pixel-perfect paths, brushes, shapes and fills,
-which the C++ must reproduce pixel for pixel.
+which the C++ must reproduce pixel for pixel. `palettetext.txt` holds Swift's reading of
+thousands of palette files, good, bad and strange (JSONDecoder's quirks included), plus its
+exports and its Mac OS Roman for every code point.
 After changing the format or the Swift encoder, rewrite them with
-`IMMIJ_WRITE_FIXTURES=1 swift test --package-path Core --filter IMJFixtures`; the Swift tests
+`IMMIJ_WRITE_FIXTURES=1 swift test --package-path Core --filter Fixtures`; the Swift tests
 fail while they're out of date.
 
 ## Memory rules

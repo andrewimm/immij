@@ -125,7 +125,20 @@ resource 'MENU' (134) {
         "Add Color", noIcon, noKey, noMark, plain;
         "Remove Color", noIcon, noKey, noMark, plain;
         "-", noIcon, noKey, noMark, plain;
+        "Replace With", noIcon, "\0x1B", "\0x88", plain;  /* the submenu, MENU 136 */
+        "Load Palette\0xC9", noIcon, noKey, noMark, plain;
+        "-", noIcon, noKey, noMark, plain;
+        "Export as GPL\0xC9", noIcon, noKey, noMark, plain;
+        "Export as Hex\0xC9", noIcon, noKey, noMark, plain;
+        "-", noIcon, noKey, noMark, plain;
         "Index 0 Is Transparent", noIcon, noKey, noMark, plain
+    }
+};
+
+/* Palette > Replace With: the built-in palettes, added when the app starts. */
+resource 'MENU' (136) {
+    136, textMenuProc, allEnabled, enabled, "Replace With",
+    {
     }
 };
 
@@ -172,6 +185,23 @@ resource 'DITL' (130, "Save Changes") {
 
 resource 'ALRT' (130, "Save Changes") {
     {60, 60, 190, 402}, 130,
+    { OK, visible, silent; OK, visible, silent; OK, visible, silent; OK, visible, silent },
+    alertPositionMainScreen
+};
+
+/* Replacing the palette. ^0 is the new palette's name, ^1 what replacing will do. */
+resource 'DITL' (135, "Replace Palette") {
+    {
+        {104, 324, 124, 464}, Button { enabled, "Match Closest Colors" },
+        {104, 244, 124, 312}, Button { enabled, "Cancel" },
+        {104, 60, 124, 200}, Button { enabled, "Keep Index Numbers" },
+        {12, 60, 44, 464}, StaticText { disabled, "Replace the palette with \0xD2^0\0xD3?" },
+        {50, 60, 96, 464}, StaticText { disabled, "^1" }
+    }
+};
+
+resource 'ALRT' (135, "Replace Palette") {
+    {60, 60, 194, 536}, 135,
     { OK, visible, silent; OK, visible, silent; OK, visible, silent; OK, visible, silent },
     alertPositionMainScreen
 };

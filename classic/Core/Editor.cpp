@@ -497,6 +497,8 @@ void Editor::Apply(Op &op, bool forward) {
     case Op::kColors:
         doc.colors = op.colors[forward ? 1 : 0];
         doc.isIndexZeroTransparent = op.transparent[forward ? 1 : 0];
+        doc.paletteName = op.paletteName[forward ? 1 : 0];
+        doc.paletteUnicodeName = op.paletteUnicodeName[forward ? 1 : 0];
         break;
     case Op::kTiles:
         doc.tileset.tiles = op.tiles[forward ? 1 : 0];
@@ -519,6 +521,9 @@ PixelRect Editor::Replay(Step &step, bool forward) {
     }
     layer = step.layer[forward ? 1 : 0], frame = step.frame[forward ? 1 : 0];
     changeCount++;
+    // As the modern app's validate(): undo can take away the colors being drawn with.
+    if (foreground >= (int)doc.colors.size()) foreground = (int)doc.colors.size() - 1;
+    if (background >= (int)doc.colors.size()) background = 0;
     if (step.ops.size() == 1 && step.ops[0].kind == Op::kPixels) return step.ops[0].rect;
     return PixelRect(0, 0, doc.width, doc.height);
 }
@@ -685,6 +690,8 @@ static Op ColorsOp(const Document &doc, const std::vector<Color> &after, bool tr
     op.kind = Op::kColors;
     op.colors[0] = doc.colors, op.colors[1] = after;
     op.transparent[0] = doc.isIndexZeroTransparent, op.transparent[1] = transparent;
+    op.paletteName[0] = op.paletteName[1] = doc.paletteName;
+    op.paletteUnicodeName[0] = op.paletteUnicodeName[1] = doc.paletteUnicodeName;
     return op;
 }
 
@@ -740,6 +747,32 @@ void Editor::AddColor() {
 static int Distance(const Color &a, const Color &b) {
     int rm = (a.r + b.r) / 2, dr = a.r - b.r, dg = a.g - b.g, db = a.b - b.b;
     return (((512 + rm) * dr * dr) >> 8) + 4 * dg * dg + (((767 - rm) * db * db) >> 8);
+}
+
+void Editor::ReplacePalette(const Palette &p, bool matchColors) {
+    if (p.colors.empty() || p.colors.size() > 256) return;
+    const std::vector<Color> &old = doc.colors, &now = p.colors;
+    uint8_t table[256];
+    for (int i = 0; i < 256; i++) {
+        if (i == 0) {
+            table[i] = 0;
+        } else if (matchColors && i < (int)old.size()) {
+            // The nearest drawable color, the first of any equally near; 0 if there are none.
+            int best = now.size() > 1 ? 1 : 0;
+            for (int c = 2; c < (int)now.size(); c++)
+                if (Distance(now[c], old[i]) < Distance(now[best], old[i])) best = c;
+            table[i] = (uint8_t)best;
+        } else {
+            table[i] = (uint8_t)(i < (int)now.size() ? i : now.size() - 1);
+        }
+    }
+    std::vector<Op> ops = Remap(table, now);
+    Op &colors = ops.back();
+    colors.paletteUnicodeName[1] = p.name;
+    colors.paletteName[1] = MacRomanFromUTF8(p.name);
+    Do("Replace Palette", static_cast<std::vector<Op> &&>(ops), layer, frame);
+    if (foreground >= (int)doc.colors.size()) foreground = (int)doc.colors.size() - 1;
+    if (background >= (int)doc.colors.size()) background = 0;
 }
 
 void Editor::RemoveColor(int i) {

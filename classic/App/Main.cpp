@@ -8,7 +8,7 @@
 #include <string.h>
 
 enum { kMenuBar = 128, kAppleMenu = 128, kFileMenu = 129, kEditMenu = 130, kViewMenu = 131, kLayerMenu = 132, kFrameMenu = 133, kPaletteMenu = 134,
-       kSpriteMenu = 135 };
+       kSpriteMenu = 135, kReplaceMenu = 136 };
 enum { kAboutItem = 1 };
 enum { kNewItem = 1, kOpenItem = 2, kCloseItem = 3, kSaveItem = 5, kSaveAsItem = 6, kQuitItem = 8 };
 enum { kCanvasSizeItem = 1 };
@@ -16,7 +16,8 @@ enum { kUndoItem = 1, kRedoItem = 2, kClearItem = 7, kSelectAllItem = 9, kDesele
 enum { kZoomInItem = 1, kZoomOutItem = 2 };
 enum { kAddLayerItem = 1, kDuplicateLayerItem, kMergeDownItem, kDeleteLayerItem, kRenameLayerItem = 6, kHideLayerItem, kLockLayerItem,
        kLayerListStart = 10 };
-enum { kEditColorItem = 1, kAddColorItem, kRemoveColorItem, kTransparentItem = 5 };
+enum { kEditColorItem = 1, kAddColorItem, kRemoveColorItem, kReplaceItem = 5, kLoadPaletteItem, kExportGPLItem = 8, kExportHexItem,
+       kTransparentItem = 11 };
 enum { kAddFrameItem = 1, kDuplicateFrameItem, kDeleteFrameItem, kDurationItem = 5, kMoveLeftItem, kMoveRightItem, kPlayItem = 9,
        kPreviousItem, kNextItem };
 enum { kAboutAlert = 128 };
@@ -158,6 +159,9 @@ static void DoMenu(long choice) {
         if (item == kZoomInItem) d->ZoomBy(1);
         else if (item == kZoomOutItem) d->ZoomBy(-1);
         break;
+    case kReplaceMenu:
+        if (d) d->ReplacePalette(immij::BuiltInPalette(item - 1));
+        break;
     case kSpriteMenu:
         if (d && item == kCanvasSizeItem) d->CanvasSize();
         break;
@@ -198,6 +202,8 @@ static void DoMenu(long choice) {
         if (!d) break;
         immij::Editor &e = d->Edits();
         if (item == kEditColorItem) d->EditColor(e.foreground);
+        else if (item == kLoadPaletteItem) d->LoadPalette();
+        else if (item == kExportGPLItem || item == kExportHexItem) d->ExportPalette(item == kExportGPLItem);
         else {
             if (item == kAddColorItem) e.AddColor();
             else if (item == kRemoveColorItem) e.RemoveColor(e.foreground);
@@ -357,6 +363,15 @@ int main() {
         DeleteMenuItem(GetMenuHandle(kFileMenu), kQuitItem);
         DeleteMenuItem(GetMenuHandle(kFileMenu), kQuitItem - 1);
     }
+    // Palette > Replace With: SetMenuItemText, so no name is read as menu metacharacters.
+    MenuHandle replace = GetMenu(kReplaceMenu);
+    for (int i = 0; i < immij::BuiltInPaletteCount(); i++) {
+        Str255 name;
+        SetPString(name, immij::BuiltInPaletteName(i));
+        AppendMenu(replace, "\px");
+        SetMenuItemText(replace, (short)(i + 1), name);
+    }
+    InsertMenu(replace, -1 /* hierMenu */);
 #if !TARGET_API_MAC_CARBON
     AppendResMenu(GetMenuHandle(kAppleMenu), 'DRVR');
 #endif
