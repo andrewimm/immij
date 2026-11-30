@@ -1,0 +1,150 @@
+# vm.py: drives the running QEMU through its monitor: screenshots, keys and the mouse, and finds
+# the classic Mac arrow pointer on screen. Imported by test scripts; run as a module for tools.
+import os, socket, struct, subprocess, sys, time, zlib
+
+# Where run.sh keeps the monitor socket and screenshots.
+HERE = os.environ.get('IMMIJ_VM') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'build', 'vm')
+
+def monitor(command):
+    s = socket.socket(socket.AF_UNIX)
+    s.connect(os.path.join(HERE, 'monitor.sock'))
+    s.settimeout(2)
+    s.sendall((command + '\n').encode())
+    time.sleep(0.03)
+    try:
+        s.recv(65536)
+    except socket.timeout:
+        pass
+    s.close()
+
+def screen():
+    """The screen as (width, height, rows of RGB bytes)."""
+    path = os.path.join(HERE, 'vmshot.ppm')
+    if os.path.exists(path):
+        os.remove(path)
+    monitor('screendump ' + path)
+    for _ in range(100):
+        if os.path.exists(path) and os.path.getsize(path) > 0:
+            time.sleep(0.15)
+            break
+        time.sleep(0.05)
+    data = open(path, 'rb').read()
+    # P6, width height, 255, then RGB.
+    parts = data.split(b'\n', 3)
+    w, h = map(int, parts[1].split())
+    pixels = parts[3]
+    return w, h, [pixels[y * w * 3:(y + 1) * w * 3] for y in range(h)]
+
+def pixel(img, x, y):
+    w, h, rows = img
+    return tuple(rows[y][x * 3:x * 3 + 3])
+
+# The arrow, from Inside Macintosh: black where the data is set, white where only the mask is.
+ARROW = [0x0000, 0x4000, 0x6000, 0x7000, 0x7800, 0x7C00, 0x7E00, 0x7F00, 0x7F80, 0x7C00, 0x6C00, 0x4600, 0x0600, 0x0300, 0x0300, 0x0000]
+MASK = [0xC000, 0xE000, 0xF000, 0xF800, 0xFC00, 0xFE00, 0xFF00, 0xFF80, 0xFFC0, 0xFFE0, 0xFE00, 0xEF00, 0xCF00, 0x8780, 0x0780, 0x0380]
+POINTS = [(x, y, bool(ARROW[y] & (0x8000 >> x))) for y in range(16) for x in range(16) if MASK[y] & (0x8000 >> x)]
+
+def find_arrow(img):
+    """The arrow's hot spot (its tip), or None."""
+    w, h, rows = img
+    black, white = b'\x00\x00\x00', b'\xff\xff\xff'
+    for y in range(h - 16):
+        row = rows[y]
+        for x in range(w - 10):
+            if row[x * 3:x * 3 + 3] != white or rows[y + 1][x * 3 + 3:x * 3 + 6] != black:
+                continue
+            if all(rows[y + py][(x + px) * 3:(x + px) * 3 + 3] == (black if b else white) for px, py, b in POINTS):
+                return (x + 1, y + 1)
+    return None
+
+def find_cross(img):
+    """The crosshair's centre, or None. It inverts what's under it, so each arm pixel is the
+    inverse of the background beside it."""
+    w, h, rows = img
+    def inverse_of_side(x, y, horizontal):
+        v = pixel(img, x, y)
+        sides = [pixel(img, x, y - 1), pixel(img, x, y + 1)] if horizontal else [pixel(img, x - 1, y), pixel(img, x + 1, y)]
+        return any(all(a + b == 255 for a, b in zip(v, s)) for s in sides) and v != sides[0]
+    for y in range(6, h - 6):
+        for x in range(6, w - 6):
+            if not inverse_of_side(x, y - 3, False) or not inverse_of_side(x, y + 3, False):
+                continue
+            vertical = sum(inverse_of_side(x, y + k, False) for k in range(-5, 6) if k)
+            horizontal = sum(inverse_of_side(x + k, y, True) for k in range(-5, 6) if k)
+            if vertical >= 9 and horizontal >= 9:
+                return (x, y)
+    return None
+
+def find_pointer(img=None):
+    img = img or screen()
+    return find_arrow(img) or find_cross(img)
+
+def move(dx, dy):
+    monitor('mouse_move %d %d' % (dx, dy))
+
+def home():
+    for _ in range(3):
+        move(-3000, -3000)
+    time.sleep(0.2)
+
+def button(down):
+    monitor('mouse_button %d' % (1 if down else 0))
+    time.sleep(0.05)
+
+# Measured on Mac OS 9.2.2 under QEMU: one mouse_move of d units moves the pointer this many
+# pixels, the same on both axes and in both directions. Mac OS accelerates faster moves.
+TRAVEL = {4: 1, 5: 2, 8: 4, 10: 5, 12: 6, 14: 8, 16: 9, 20: 12, 24: 14, 28: 19, 32: 25, 40: 39, 48: 55}
+
+def steps(pixels):
+    """Moves, in units, that travel `pixels` along one axis."""
+    out, left = [], abs(pixels)
+    while left > 0:
+        d = max((d for d, t in TRAVEL.items() if t <= left), key=lambda d: TRAVEL[d])
+        out.append(d if pixels > 0 else -d)
+        left -= TRAVEL[d]
+    return out
+
+def travel(dx, dy):
+    """Moves by (dx, dy) pixels, a measured step at a time, one axis then the other."""
+    for d in steps(dx):
+        move(d, 0)
+        time.sleep(0.04)
+    for d in steps(dy):
+        move(0, d)
+        time.sleep(0.04)
+
+def goto(x, y, tries=5):
+    """Moves the pointer's hot spot to (x, y), checking where it went."""
+    for _ in range(tries):
+        at = find_pointer()
+        if at is None:
+            return None
+        if at == (x, y):
+            return at
+        travel(x - at[0], y - at[1])
+        time.sleep(0.15)
+    return find_pointer()
+
+def drag(points):
+    """Presses at the first point, moves through the rest, and releases."""
+    goto(*points[0])
+    button(True)
+    at = points[0]
+    for p in points[1:]:
+        travel(p[0] - at[0], p[1] - at[1])
+        at = p
+        time.sleep(0.05)
+    button(False)
+    time.sleep(0.3)
+
+def click(x, y, modifiers=()):
+    goto(x, y)
+    for m in modifiers:
+        monitor('sendkey %s' % m)  # held keys aren't possible this way; see hold()
+    button(True)
+    button(False)
+    time.sleep(0.3)
+
+if __name__ == '__main__':
+    img = screen()
+    print(find_arrow(img))
