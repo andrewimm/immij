@@ -55,3 +55,48 @@ inline UInt32 DoubleClickTicks() { return GetDblTime(); }
 #else
 inline UInt32 DoubleClickTicks() { return LMGetDoubleTime(); }
 #endif
+
+/// Shows drawing done outside the event loop, as while tracking the mouse. Mac OS X buffers
+/// window drawing and only flushes it when the app asks for events; classic Mac OS draws on the
+/// screen directly.
+#if TARGET_API_MAC_CARBON
+inline void FlushWindow(WindowRef w) { QDFlushPortBuffer(GetWindowPort(w), NULL); }
+#else
+inline void FlushWindow(WindowRef) {}
+#endif
+
+/// Whether the menus follow Aqua's layout, with Quit in the application menu (Mac OS X).
+inline bool HasAquaMenus() {
+#if TARGET_API_MAC_CARBON
+    long attributes = 0;
+    return Gestalt('menu', &attributes) == noErr && (attributes & 0x2);  // gestaltMenuMgrAquaLayoutMask
+#else
+    return false;
+#endif
+}
+
+/// The menu bar's height. Multiversal makes GetMBarHeight a read of the low-memory global at
+/// 0x0BAA on every target, but Mac OS X has no low memory: reading it crashed the Carbon build
+/// there. Carbon has a real GetMBarHeight to call instead.
+#if TARGET_API_MAC_CARBON
+#undef GetMBarHeight
+extern "C" pascal short GetMBarHeight(void);
+#endif
+inline short MenuBarHeight() { return GetMBarHeight(); }
+
+/// The part of the main screen windows should use: below the menu bar, and on Mac OS X clear of
+/// the Dock. Carbon has a call for it, which Multiversal doesn't declare.
+#if TARGET_API_MAC_CARBON
+extern "C" pascal OSStatus GetAvailableWindowPositioningBounds(GDHandle device, Rect *available);
+#endif
+inline Rect WindowArea() {
+    Rect r;
+#if TARGET_API_MAC_CARBON
+    if (GetAvailableWindowPositioningBounds(GetMainDevice(), &r) == noErr) return r;
+#endif
+    BitMap screen;
+    GetQDGlobalsScreenBits(&screen);
+    r = screen.bounds;
+    r.top += MenuBarHeight();
+    return r;
+}

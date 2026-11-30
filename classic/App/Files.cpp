@@ -105,6 +105,16 @@ static void DefaultOptions(NavDialogOptions &options) {
     options.location.h = options.location.v = -1;
 }
 
+/// Room for Apple's NavReplyRecord, which is 256 bytes. Multiversal's declaration stops at
+/// fileTranslation, but Navigation Services fills in the rest (a CFString for the saved name, and
+/// reserved space), and on Mac OS X NavDisposeReply releases that string: without the room, the
+/// reply overwrote the stack and disposing it crashed.
+union NavReply {
+    NavReplyRecord record;
+    char apple[256];
+    NavReply() { memset(this, 0, sizeof *this); }
+};
+
 static bool SpecFromReply(NavReplyRecord &reply, FSSpec *out) {
     AEKeyword keyword;
     DescType type;
@@ -115,10 +125,10 @@ static bool SpecFromReply(NavReplyRecord &reply, FSSpec *out) {
 bool ChooseFileToOpen(FSSpec *out) {
     NavDialogOptions options;
     DefaultOptions(options);
-    NavReplyRecord reply;
-    if (NavGetFile(NULL, &reply, &options, NULL, NULL, NULL, NULL, NULL) != noErr) return false;
-    bool ok = reply.validRecord && SpecFromReply(reply, out);
-    NavDisposeReply(&reply);
+    NavReply reply;
+    if (NavGetFile(NULL, &reply.record, &options, NULL, NULL, NULL, NULL, NULL) != noErr) return false;
+    bool ok = reply.record.validRecord && SpecFromReply(reply.record, out);
+    NavDisposeReply(&reply.record);
     return ok;
 }
 
@@ -126,11 +136,11 @@ bool ChooseFileToSave(ConstStr255Param name, FSSpec *out) {
     NavDialogOptions options;
     DefaultOptions(options);
     memcpy(options.savedFileName, name, name[0] + 1);
-    NavReplyRecord reply;
-    if (NavPutFile(NULL, &reply, &options, NULL, kDocumentType, kCreator, NULL) != noErr) return false;
-    bool ok = reply.validRecord && SpecFromReply(reply, out);
-    if (ok) NavCompleteSave(&reply, 0)  /* kNavTranslateInPlace */;
-    NavDisposeReply(&reply);
+    NavReply reply;
+    if (NavPutFile(NULL, &reply.record, &options, NULL, kDocumentType, kCreator, NULL) != noErr) return false;
+    bool ok = reply.record.validRecord && SpecFromReply(reply.record, out);
+    if (ok) NavCompleteSave(&reply.record, 0) /* kNavTranslateInPlace */;
+    NavDisposeReply(&reply.record);
     return ok;
 }
 

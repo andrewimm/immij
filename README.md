@@ -151,7 +151,7 @@ processor back to everyone else. It comes in three flavors:
 | --- | --- |
 | **Immij 68k** | 68k Macs with color and System 7.5 or later. Quadras, Centrises, LCs, your Mac II if it's feeling up to it |
 | **Immij** | PowerPC Macs, Mac OS 7.5 through 9. Native, no emulator, maximum Bondi Blue |
-| **Immij Carbon** | Mac OS 9 with CarbonLib, and soon Mac OS X, because some of us skipped Cheetah too |
+| **Immij Carbon** | Mac OS 9 with CarbonLib, and Mac OS X, natively, in all its glossy, pinstriped Aqua glory |
 
 It draws (pencil, eraser, fill, eyedropper, with undo), edits the palette in Apple's own Color
 Picker, and has layers, a timeline and playback. Documents are `.imj` files, a format designed as
@@ -175,7 +175,17 @@ palettes, and in black and white for the purists. Double-click a sprite and it o
     art editor where every pixel is a palette index, as it might have shipped in 1997.">
 </p>
 
-All of these screenshots are real, taken in QEMU running Mac OS 9.2.2. That last one is the 68k
+<p align="center">
+  <img width="1024" height="768" src=".github/classic-tiger.png"
+    alt="Immij Carbon running natively on Mac OS X Tiger: the seedling at 1200% in an Aqua window,
+    with the Dock below showing Immij's little green computer icon.">
+</p>
+
+And there it is on Tiger: the same C++, the same .imj files, now with pinstripes and a Dock icon.
+Mac OS X 10.4 found two places where 1997-style code was quietly getting away with things, and
+we fixed them, which is the most 2005 sentence in this README.
+
+All of the Mac OS 9 screenshots are real, taken in QEMU running Mac OS 9.2.2. That last one is the 68k
 build, running under Mac OS 9's 68k emulator, inside an emulated PowerPC, on an Apple silicon
 Mac. It's emulators all the way down. If you try it on actual period hardware, please tell me how
 it went, and what it smelled like.

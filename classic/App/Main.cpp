@@ -289,6 +289,12 @@ int main() {
     FlushEvents(everyEvent, 0);
 
     SetMenuBar(GetNewMBar(kMenuBar));
+    // Under Aqua, Quit lives in the application menu, which the system provides and which sends
+    // the quit Apple event; File > Quit and the line above it go.
+    if (HasAquaMenus()) {
+        DeleteMenuItem(GetMenuHandle(kFileMenu), kQuitItem);
+        DeleteMenuItem(GetMenuHandle(kFileMenu), kQuitItem - 1);
+    }
 #if !TARGET_API_MAC_CARBON
     AppendResMenu(GetMenuHandle(kAppleMenu), 'DRVR');
 #endif

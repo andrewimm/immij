@@ -14,6 +14,21 @@ installer or a disk with Mac OS on it.
 `run.sh` boots that install from a throwaway overlay, so it stays clean, with
 `build/vm/immij.dsk` as a CD. Put the disk `classic/build.sh` makes there.
 
+## Mac OS X Tiger
+
+The Carbon build also runs on Mac OS X 10.4 for PowerPC.
+
+1. `install-osx.sh <your Tiger installer .iso>` boots the installer with an empty 20 GB disk in
+   `build/vm/tiger.qcow2`. A DVD image that's just the HFS+ volume (no partition map) won't boot
+   in QEMU's firmware, so the script first wraps it in an Apple Partition Map with `apm_wrap.py`.
+   Erase the disk in Disk Utility, install, and finish the Setup Assistant once by booting the
+   disk directly, so the account is saved in the base image.
+2. `run-osx.sh [disk]` boots that install from a throwaway overlay with `immij.dsk` as a CD.
+
+Tiger gets a USB tablet, so the pointer goes exactly where it's sent through QMP: `vm.tablet`,
+`vm.tap` and `vm.slide`. `osx.py` boots Tiger and waits for the desktop, launches Immij Carbon,
+and opens samples.
+
 ## Scripts
 
 - `run.sh [disk]`: boots Mac OS with a disk image as a CD.

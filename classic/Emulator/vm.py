@@ -231,6 +231,51 @@ def window_for(width, height, colors, screen=(640, 480), left=12, top=48):
     w, h = max(w, 300 + 128 + 160), max(h, 116 + 48 + 24 + 16 + 8)
     return Window(min(w, max_w), min(h, max_h))
 
+# Mac OS X has a USB tablet (run-osx.sh adds one): the pointer goes exactly where it's sent,
+# through QMP, so there's no hunting for it on screen.
+
+def qmp(*commands):
+    import json
+    s = socket.socket(socket.AF_UNIX)
+    s.connect(os.path.join(HERE, 'qmp.sock'))
+    f = s.makefile('rw')
+    f.readline()  # the greeting
+    for c in ({'execute': 'qmp_capabilities'},) + commands:
+        f.write(json.dumps(c) + '\n')
+        f.flush()
+        while True:
+            reply = json.loads(f.readline())
+            if 'return' in reply or 'error' in reply:
+                break
+    s.close()
+
+def tablet(x, y, buttons=None, size=(1024, 768)):
+    """Puts the pointer at (x, y); with `buttons`, presses (True) or releases (False) the left button."""
+    events = [{'type': 'abs', 'data': {'axis': 'x', 'value': round(x * 32767 / (size[0] - 1))}},
+              {'type': 'abs', 'data': {'axis': 'y', 'value': round(y * 32767 / (size[1] - 1))}}]
+    if buttons is not None:
+        events.append({'type': 'btn', 'data': {'down': buttons, 'button': 'left'}})
+    qmp({'execute': 'input-send-event', 'arguments': {'events': events}})
+    time.sleep(0.05)
+
+def tap(x, y, twice=False):
+    """A click, or a double-click, at (x, y)."""
+    tablet(x, y)
+    for _ in range(2 if twice else 1):
+        tablet(x, y, True)
+        tablet(x, y, False)
+    time.sleep(0.3)
+
+def slide(points):
+    """Presses at the first point, moves through the rest, and releases."""
+    tablet(*points[0])
+    tablet(*points[0], True)
+    for p in points[1:]:
+        tablet(*p)
+        time.sleep(0.05)
+    tablet(*points[-1], False)
+    time.sleep(0.3)
+
 if __name__ == '__main__':
     img = screen()
     print(find_arrow(img))

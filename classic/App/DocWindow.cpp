@@ -139,11 +139,10 @@ DocWindow *DocWindow::Open(const FSSpec &spec) {
     // Stagger new windows so each is seen.
     int count = 0;
     for (DocWindow *w = windows; w; w = w->next) count++;
-    short left = 12 + 20 * (count % 8), top = GetMBarHeight() + 28 + 20 * (count % 8);
-    // The largest zoom at which the sprite and every panel fit on the screen.
-    BitMap screen;
-    GetQDGlobalsScreenBits(&screen);
-    int maxWidth = screen.bounds.right - left - 8, maxHeight = screen.bounds.bottom - top - 8;
+    // The largest zoom at which the sprite and every panel fit where windows can go.
+    Rect room = WindowArea();
+    short left = room.left + 12 + 20 * (count % 8), top = room.top + 28 + 20 * (count % 8);
+    int maxWidth = room.right - left - 8, maxHeight = room.bottom - top - 8;
     int chromeWidth = kSidebar + kLayers + 2 + kBar + 16, chromeHeight = kCaption + kTimeline + 1 + kBar + 16;
     d->zoom = 1;
     for (int i = kZoomCount - 1; i >= 0; i--) {
@@ -379,6 +378,7 @@ void DocWindow::Scrolled(int bar) {
     case kFramesBar: firstFrame = v; DrawTimeline(); break;
     case kPaletteBar: firstSwatchRow = v; DrawPalette(); break;
     }
+    FlushWindow(window);
 }
 
 /// Arrows move a row (or 16 pixels); the track above or below moves a page.
@@ -1211,6 +1211,7 @@ void DocWindow::LayersClick(Point where, UInt32 when) {
             if (!EmptyRect(&line)) InvertRect(&line);
             line = next;
             InvertRect(&line);
+            FlushWindow(window);
         }
         target = to;
     }
@@ -1265,6 +1266,7 @@ void DocWindow::TimelineClick(Point where) {
             if (!EmptyRect(&line)) InvertRect(&line);
             line = next;
             InvertRect(&line);
+            FlushWindow(window);
         }
         target = to;
     }
@@ -1374,6 +1376,7 @@ void DocWindow::Stroke(Point where, short modifiers) {
         if (r.isEmpty()) return;
         editor->doc.Flatten(editor->frame, flat.data(), r.x, r.y, r.maxX(), r.maxY());
         DrawCanvas(&r);
+        FlushWindow(window);
     };
     show(r);
     if (editor->foreground != foreground || editor->background != background) {
@@ -1474,6 +1477,7 @@ void DocWindow::SwatchClick(int i, Point where, short modifiers, UInt32 when) {
             if (!EmptyRect(&shown)) InvertRect(&shown);
             shown = r;
             InvertRect(&shown);
+            FlushWindow(window);
         }
         target = over;
     }
@@ -1519,7 +1523,14 @@ bool DocWindow::Key(char c) {
 
 bool DocWindow::Save(bool choosing) {
     FSSpec target = file;
-    if (choosing && !ChooseFileToSave(file.name, &target)) return false;
+    // Mac OS X knows files by their extensions as well as their types, so names end in .imj
+    // there. Classic Mac OS names stay as they are.
+    Str255 name;
+    memcpy(name, file.name, file.name[0] + 1);
+    bool hasExtension = name[0] >= 4 && name[name[0] - 3] == '.' && (name[name[0] - 2] | 0x20) == 'i' &&
+                        (name[name[0] - 1] | 0x20) == 'm' && (name[name[0]] | 0x20) == 'j';
+    if (HasAquaMenus() && !hasExtension && name[0] <= 27) AppendPString(name, ".imj");
+    if (choosing && !ChooseFileToSave(name, &target)) return false;
     Bytes bytes = WriteIMJ(editor->doc);
     OSErr err = SaveWholeFile(target, bytes);
     if (err) {
