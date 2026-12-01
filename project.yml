@@ -52,6 +52,7 @@ targets:
             CFBundleTypeRole: Editor
             LSHandlerRank: Owner
             LSItemContentTypes: [dev.immij.imj]
+            CFBundleTypeIconFile: ClassicDocument
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: dev.immij.sprite
             UTTypeDescription: Immij Sprite
@@ -60,13 +61,12 @@ targets:
               UTTypeIconBadgeName: DocumentBadge
               UTTypeIconText: IMMIJ
             UTTypeTagSpecification: { public.filename-extension: [immij] }
-          # The single-file format classic Mac OS reads and writes (docs/IMJ.md).
+          # The single-file format classic Mac OS reads and writes (docs/IMJ.md), shown with the
+          # classic app's own document icon (classic/Icons/make_icons.py draws it).
           - UTTypeIdentifier: dev.immij.imj
             UTTypeDescription: Immij Classic Sprite
             UTTypeConformsTo: [public.data, public.content]
-            UTTypeIcons:
-              UTTypeIconBadgeName: DocumentBadge
-              UTTypeIconText: IMJ
+            UTTypeIconFile: ClassicDocument
             UTTypeTagSpecification: { public.filename-extension: [imj], com.apple.ostype: [IMJd] }
     entitlements:
       path: App/Resources/Immij.entitlements

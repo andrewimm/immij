@@ -88,7 +88,9 @@ The single-file `.imj` format, shared with the classic Mac OS version, is specif
   HFS disk with the apps and the samples.
 - `classic/Tests/run.sh` runs the core's tests with the address and undefined-behavior sanitizers.
 - `classic/Icons/make_icons.py` draws the Finder icons, pixel by pixel in the Mac's 16- and
-  256-color palettes and in black and white, and writes them to `classic/App/FinderIcons.r`.
+  256-color palettes and in black and white, and writes them to `classic/App/FinderIcons.r`. It
+  also writes `App/Resources/ClassicDocument.icns`, the same document icon enlarged by whole
+  pixels, which the modern app gives `.imj` files in Finder. Run it on a Mac: it uses `iconutil`.
 - `classic/Emulator/` runs the builds on Mac OS 9 in QEMU and tests them through the real mouse;
   see its README.
 

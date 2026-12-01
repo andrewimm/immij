@@ -1,5 +1,6 @@
-# Draws Immij's classic Finder icons and writes them as Rez resources (App/FinderIcons.r) and as
-# enlarged previews. Run: python3 classic/Icons/make_icons.py [preview folder]
+# Draws Immij's classic Finder icons and writes them as Rez resources (App/FinderIcons.r), as the
+# modern app's icon for .imj files (App/Resources/ClassicDocument.icns, with macOS's iconutil),
+# and as enlarged previews. Run: python3 classic/Icons/make_icons.py [preview folder]
 #
 # Era-appropriate means the way Mac OS 8 icons were made: drawn a pixel at a time at 32 x 32 and
 # 16 x 16, outlined in black, lit from the top left, in 1-bit (ICN#, ics#), the 16-color system
@@ -265,6 +266,40 @@ def png(path, img, depth, scale=8):
 
 ICONS = {128: ('application', app32(), app16()), 129: ('document', doc32(), doc16())}
 
+def png_rgba(path, img, scale):
+    """The icon in its 256 colors, enlarged by whole pixels, see-through where masked off."""
+    h, w = len(img), len(img[0])
+    rows = []
+    for y in range(h):
+        row = []
+        for x in range(w):
+            c = img[y][x]
+            if c == '.':
+                rgba = (0, 0, 0, 0)
+            else:
+                rgba = MAC256[MAC256.index(INK[c][0]) if INK[c][0] in MAC256 else nearest(INK[c][0], MAC256)] + (255,)
+            row += [rgba] * scale
+        rows += [row] * scale
+    raw = b''.join(b'\0' + bytes(v for p in r for v in p) for r in rows)
+    def chunk(t, d): return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xFFFFFFFF)
+    data = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w * scale, h * scale, 8, 6, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b'')
+    open(path, 'wb').write(data)
+
+def modern_icon(name, big, small, out):
+    """An .icns for macOS today, from the classic drawings: the 16-pixel one at 16 points, the
+    32-pixel one above that, every size a whole-number enlargement so the pixels stay square."""
+    import subprocess, tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        iconset = os.path.join(folder, name + '.iconset')
+        os.mkdir(iconset)
+        for points in (16, 32, 128, 256, 512):
+            for factor in (1, 2):
+                pixels = points * factor
+                drawing = small if pixels < 32 else big
+                suffix = '' if factor == 1 else '@2x'
+                png_rgba(os.path.join(iconset, 'icon_%dx%d%s.png' % (points, points, suffix)), drawing, pixels // len(drawing))
+        subprocess.run(['iconutil', '-c', 'icns', iconset, '-o', out], check=True)
+
 def check(img, size):
     assert len(img) == size and all(len(r) == size for r in img), 'icons are square'
     for row in img:
@@ -285,6 +320,8 @@ def main():
         out.append("resource 'ics8' (%d) {\n%s\n};" % (rid, rez_hex(eight_bit(small))))
         out.append('')
     open(os.path.join(HERE, '..', 'App', 'FinderIcons.r'), 'w').write('\n'.join(out))
+    # The modern app shows classic .imj files with the classic document icon.
+    modern_icon('ClassicDocument', doc32(), doc16(), os.path.join(HERE, '..', '..', 'App', 'Resources', 'ClassicDocument.icns'))
     if len(sys.argv) > 1:
         for rid, (name, big, small) in ICONS.items():
             for depth in (8, 4, 1):
