@@ -7,7 +7,7 @@
 // Multiversal's File Manager takes FSSpecs that aren't const.
 #define SPEC(f) const_cast<FSSpec *>(&(f))
 
-enum { kErrorAlert = 129, kReplaceAlert = 135 };
+enum { kErrorAlert = 129, kReplaceAlert = 135, kReplaceFilesAlert = 138 };
 
 void SetPString(Str255 out, const char *s) {
     out[0] = 0;
@@ -88,7 +88,7 @@ bool AskText(short id, Str255 text, bool *check) {
     return hit == 1;
 }
 
-static void SetItemNumber(DialogPtr dialog, short item, long n) {
+void SetItemNumber(DialogPtr dialog, short item, long n) {
     short type;
     Handle h;
     Rect box;
@@ -98,8 +98,7 @@ static void SetItemNumber(DialogPtr dialog, short item, long n) {
     SetDialogItemText(h, text);
 }
 
-/// A whole number from an edit field, or -1 if it isn't one.
-static long ItemNumber(DialogPtr dialog, short item) {
+long ItemNumber(DialogPtr dialog, short item) {
     short type;
     Handle h;
     Rect box;
@@ -197,6 +196,15 @@ void ShowError(const char *problem, const char *advice) {
     StopAlert(kErrorAlert, AlertFilter());
 }
 
+bool AskReplaceFiles(const char *howMany) {
+    Str255 n;
+    SetPString(n, howMany);
+    ParamText(n, "\p", "\p", "\p");
+    InitCursor();
+    // Cancel is item 1, so Return cancels: replacing is the choice to make deliberately.
+    return CautionAlert(kReplaceFilesAlert, AlertFilter(1)) == 2;
+}
+
 int AskReplacePalette(ConstStr255Param name, const char *detail) {
     Str255 d;
     SetPString(d, detail);
@@ -242,13 +250,14 @@ bool ChooseFileToOpen(FSSpec *out, bool) {
     return ok;
 }
 
-bool ChooseFileToSave(ConstStr255Param name, FSSpec *out, const char *prompt, OSType type) {
+bool ChooseFileToSave(ConstStr255Param name, FSSpec *out, const char *prompt, OSType type, OSType creator) {
     NavDialogOptions options;
     DefaultOptions(options);
     memcpy(options.savedFileName, name, name[0] + 1);
     SetPString(options.message, prompt);
     NavReply reply;
-    if (NavPutFile(NULL, &reply.record, &options, NULL, type, type == kDocumentType ? kCreator : kTextCreator, NULL) != noErr) return false;
+    if (!creator) creator = type == kDocumentType ? kCreator : kTextCreator;
+    if (NavPutFile(NULL, &reply.record, &options, NULL, type, creator, NULL) != noErr) return false;
     bool ok = reply.record.validRecord && SpecFromReply(reply.record, out);
     if (ok) NavCompleteSave(&reply.record, 0) /* kNavTranslateInPlace */;
     NavDisposeReply(&reply.record);
@@ -277,7 +286,7 @@ bool ChooseFileToOpen(FSSpec *out, bool anyFile) {
     return reply.sfGood;
 }
 
-bool ChooseFileToSave(ConstStr255Param name, FSSpec *out, const char *prompt, OSType) {
+bool ChooseFileToSave(ConstStr255Param name, FSSpec *out, const char *prompt, OSType, OSType) {
     StandardFileReply reply;
     Str255 p;
     SetPString(p, prompt);

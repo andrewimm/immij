@@ -1,0 +1,105 @@
+# per file: png|apng|gif|rgba <scale>, sheet <layout> <columns> <spacing> <margin> <scale>, tiles <columns> <scale>, tiled <columns> <scale> <frame>, csv <frame> <layer>; then hashes, or too-large
+file one-pixel 6f6e652d706978656c
+png 1 987a82df 117697cd
+png 3 96aa853f e23c62b5
+apng 1 f02edc6c 117697cd
+gif 1 82d10e3b
+rgba 1 4b95f515
+apng 2 3f4b528c 7f77879d
+gif 2 fc991f55
+rgba 2 69691905
+sheet horizontal 4 0 0 1 987a82df 117697cd cad5ccd7
+sheet vertical 4 1 2 2 c13cc64f 1d1a25bd b7c79ea6
+sheet grid 3 2 1 1 96aa853f e23c62b5 ee1858d5
+sheet grid 64 0 5 3 89db80df 5d89674d 7e00bc63
+file sample 73616d706c65
+png 1 1f516c07 a05e322c
+png 3 97da65f7 bcbcfb84
+apng 1 b9149f01 88d75d2c
+gif 1 1f494e9b
+rgba 1 92704881
+apng 2 31a34039 f7d195e5
+gif 2 795e9097
+rgba 2 bdcae525
+sheet horizontal 4 0 0 1 8b9b35cf b168d00c 3561a581
+sheet vertical 4 1 2 2 ee97d57d aee3d40d 70de5230
+sheet grid 3 2 1 1 35622ed1 fdd0cde4 b6e690a4
+sheet grid 64 0 5 3 9218112f c266a514 1f9f2a9e
+file timing 74696d696e67
+png 1 1f516c07 a05e322c
+png 3 97da65f7 bcbcfb84
+apng 1 80cd4e28 75c3482c
+gif 1 3091d9cb
+rgba 1 92704881
+apng 2 e5d5a3c8 5e84a465
+gif 2 223c2552
+rgba 2 bdcae525
+sheet horizontal 4 0 0 1 efadcbd7 365b29ec 09c9cff4
+sheet vertical 4 1 2 2 b293b3c3 01599095 80aea049
+sheet grid 3 2 1 1 6bfe8edb ed233824 6881f111
+sheet grid 64 0 5 3 ab359497 934409f4 2dcbde25
+file unicode 436166c3a92fe29895202278225c
+png 1 1f516c07 a05e322c
+png 3 97da65f7 bcbcfb84
+apng 1 b9149f01 88d75d2c
+gif 1 1f494e9b
+rgba 1 92704881
+apng 2 31a34039 f7d195e5
+gif 2 795e9097
+rgba 2 bdcae525
+sheet horizontal 4 0 0 1 8b9b35cf b168d00c 41f53217
+sheet vertical 4 1 2 2 ee97d57d aee3d40d ef7d6f00
+sheet grid 3 2 1 1 35622ed1 fdd0cde4 d380c0f6
+sheet grid 64 0 5 3 9218112f c266a514 690cfa92
+file tiles 74696c6573
+png 1 78f540d3 e27e8020
+png 3 9d88ea59 0a0f1024
+apng 1 6235f9d3 293387cb
+gif 1 4e4ad340
+rgba 1 ff0eb558
+apng 2 0988ef92 13739db5
+gif 2 8c52abb6
+rgba 2 ed36f2ed
+sheet horizontal 4 0 0 1 b680ae7f 98348d4f 2927adf2
+sheet vertical 4 1 2 2 99656da2 27d22c5d 073bf04c
+sheet grid 3 2 1 1 ab402109 af4ed2af 85d52f2a
+sheet grid 64 0 5 3 fd693864 4f186c97 70ffc73d
+tiles 16 1 8bf55078 8d262e36
+tiled 16 1 0 79f1c3e7
+tiled 16 1 1 8da8fa68
+tiles 3 2 90456a08 68ffa56d
+tiled 3 2 0 b7b616ea
+tiled 3 2 1 7303d5e3
+tiles 1 1 43a0b738 8072da7e
+tiled 1 1 0 e7277d91
+tiled 1 1 1 e77ebfd6
+csv 0 0 f502941f
+csv 0 1 a28126f2
+csv 1 0 adb2bb5e
+csv 1 1 52dfa0ed
+file wide 77696465
+png 1 7e2b0404 f399f3ec
+png 3 too-large
+apng 1 db5a424a f399f3ec
+gif 1 dbe28889
+rgba 1 6a1e43b8
+apng 2 too-large
+gif 2 too-large
+rgba 2 too-large
+sheet horizontal 4 0 0 1 7e2b0404 f399f3ec 031e2fa7
+sheet vertical 4 1 2 2 too-large
+sheet grid 3 2 1 1 too-large
+sheet grid 64 0 5 3 too-large
+file picture 70696374757265
+png 1 0fe11a9f cdf88f07
+png 3 31ab9bff 00b5b673
+apng 1 9c9b647b 801e6430
+gif 1 16099f27
+rgba 1 8ccef154
+apng 2 f897fdcb 432551ed
+gif 2 bf5770fa
+rgba 2 41de5a0d
+sheet horizontal 4 0 0 1 7b87115f 899206f4 c2749203
+sheet vertical 4 1 2 2 486bf80d 8107aa15 27137de8
+sheet grid 3 2 1 1 1ad03fe1 01a20fd4 5bd5d355
+sheet grid 64 0 5 3 3986bd18 0b5fe6f4 f84de142

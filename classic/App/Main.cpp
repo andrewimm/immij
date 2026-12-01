@@ -12,7 +12,7 @@
 enum { kMenuBar = 128, kAppleMenu = 128, kFileMenu = 129, kEditMenu = 130, kViewMenu = 131, kLayerMenu = 132, kFrameMenu = 133, kPaletteMenu = 134,
        kSpriteMenu = 135, kReplaceMenu = 136, kRemoveFromLibraryMenu = 137, kGuideSizeMenu = 139, kOnionBeforeMenu, kOnionAfterMenu };
 enum { kAboutItem = 1 };
-enum { kNewItem = 1, kOpenItem = 2, kCloseItem = 3, kSaveItem = 5, kSaveAsItem = 6, kQuitItem = 8 };
+enum { kNewItem = 1, kOpenItem = 2, kCloseItem = 3, kSaveItem = 5, kSaveAsItem = 6, kExportItem = 7, kQuitItem = 9 };
 enum { kCanvasSizeItem = 1, kFlipHorizontalItem = 3, kFlipVerticalItem };
 enum { kUndoItem = 1, kRedoItem = 2, kCutItem = 4, kCopyItem, kPasteItem, kClearItem, kSelectAllItem = 9, kDeselectItem = 10 };
 enum { kZoomInItem = 1, kZoomOutItem = 2, kShowGridsItem = 4, kStageGridItem, kPixelGridItem, kGuideSizeItem, kOnionSkinItem = 9,
@@ -61,7 +61,7 @@ static void SetItemText(short menu, short item, const char *prefix, const char *
 static void UpdateMenus() {
     DocWindow *d = DocWindow::Front();
     RefreshLibraryMenus();
-    for (short item : {kCloseItem, kSaveItem, kSaveAsItem}) Enable(kFileMenu, item, d);
+    for (short item : {kCloseItem, kSaveItem, kSaveAsItem, kExportItem}) Enable(kFileMenu, item, d);
     Enable(kViewMenu, 0, d);
     if (d) {
         // Checked as the modern app's toggles are: each shows its own state, under Show Grids.
@@ -177,6 +177,7 @@ static void DoMenu(long choice) {
         else if (item == kCloseItem && d) d->Close(), UpdateMenus();
         else if (item == kSaveItem && d) d->Save(false);
         else if (item == kSaveAsItem && d) d->Save(true);
+        else if (item == kExportItem && d) d->Export(), UpdateMenus();
         else if (item == kQuitItem) Quit();
         break;
     case kEditMenu:

@@ -69,6 +69,8 @@ public:
     void ExportPalette(bool gpl);
     /// Asks for a name and saves the palette to the library, naming this one to match.
     void SaveToLibrary();
+    /// File > Export.
+    void Export();
 
     immij::Editor &Edits() { return *editor; }
 
@@ -108,7 +110,8 @@ private:
     void DrawCanvas(const immij::PixelRect *only);
     void DrawSidebar();
     void DrawCaption();
-    void Say(const char *message);
+    /// Puts a message in the caption; a problem beeps too.
+    void Say(const char *message, bool problem = true);
     bool MakeColorTable();
     immij::PixelPoint PixelAt(Point p) const;
     void Stroke(Point where, short modifiers);

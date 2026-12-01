@@ -3,6 +3,8 @@
 #include "../Core/View.h"
 #include "Files.h"
 
+using immij::ExportOptions;
+
 static const OSType kPreferencesType = 'pref';
 static bool gLoaded;
 // The modern app's grids, except that 68k Macs start without the pixel grid: grids draw the
@@ -13,6 +15,7 @@ static uint32_t gGrids = immij::kGridsStandard & ~immij::kGridStagePixels;
 #else
 static uint32_t gGrids = immij::kGridsStandard;
 #endif
+static ExportOptions gExport;
 
 static bool PreferencesFile(FSSpec &file) {
     short vRefNum;
@@ -22,22 +25,71 @@ static bool PreferencesFile(FSSpec &file) {
     return err == noErr || err == fnfErr;
 }
 
-uint32_t Grids() {
-    if (gLoaded) return gGrids;
+// The file: the grids as a big-endian 32-bit number, then the export choices a byte each:
+// format, scale, layout, sheet columns, spacing, margin, tile columns, maps, all frames. Older
+// files stop after the grids; anything out of range reads as the default.
+enum { kExportBytes = 9 };
+
+static int Within(int v, int lo, int hi, int otherwise) { return v >= lo && v <= hi ? v : otherwise; }
+
+static void Load() {
+    if (gLoaded) return;
     gLoaded = true;
     FSSpec file;
-    immij::Bytes data;
-    if (PreferencesFile(file) && ReadWholeFile(file, data) == noErr && data.size() >= 4)
-        gGrids = (uint32_t)data[0] << 24 | (uint32_t)data[1] << 16 | (uint32_t)data[2] << 8 | data[3];
+    immij::Bytes d;
+    if (!PreferencesFile(file) || ReadWholeFile(file, d) != noErr || d.size() < 4) return;
+    gGrids = (uint32_t)d[0] << 24 | (uint32_t)d[1] << 16 | (uint32_t)d[2] << 8 | d[3];
+    if (d.size() < 4 + kExportBytes) return;
+    const uint8_t *e = &d[4];
+    ExportOptions o;
+    o.format = (immij::ExportFormat)Within(e[0], 0, immij::kExportFormatCount - 1, immij::kExportPNG);
+    o.scale = Within(e[1], 1, 16, 1);
+    o.sheet.layout = (immij::SheetLayout)Within(e[2], 0, 2, immij::kSheetHorizontal);
+    o.sheet.columns = Within(e[3], 1, 64, 4);
+    o.sheet.spacing = Within(e[4], 0, 32, 0);
+    o.sheet.margin = Within(e[5], 0, 32, 0);
+    o.tileColumns = Within(e[6], 1, 64, 16);
+    o.maps = (immij::MapFormat)Within(e[7], 0, 1, immij::kMapTiled);
+    o.allFrames = e[8] == 1;
+    gExport = o;
+}
+
+static void Save() {
+    FSSpec file;
+    if (!PreferencesFile(file)) return;
+    const ExportOptions &o = gExport;
+    immij::Bytes d = {(uint8_t)(gGrids >> 24), (uint8_t)(gGrids >> 16), (uint8_t)(gGrids >> 8), (uint8_t)gGrids,
+                      (uint8_t)o.format, (uint8_t)o.scale, (uint8_t)o.sheet.layout, (uint8_t)o.sheet.columns, (uint8_t)o.sheet.spacing,
+                      (uint8_t)o.sheet.margin, (uint8_t)o.tileColumns, (uint8_t)o.maps, (uint8_t)o.allFrames};
+    SaveWholeFile(file, d, kPreferencesType, kCreator);
+}
+
+uint32_t Grids() {
+    Load();
     return gGrids;
 }
 
 void SetGrids(uint32_t grids) {
-    Grids();
+    Load();
     if (grids == gGrids) return;
     gGrids = grids;
-    FSSpec file;
-    if (!PreferencesFile(file)) return;
-    immij::Bytes data = {(uint8_t)(grids >> 24), (uint8_t)(grids >> 16), (uint8_t)(grids >> 8), (uint8_t)grids};
-    SaveWholeFile(file, data, kPreferencesType, kCreator);
+    Save();
+}
+
+ExportOptions ExportChoices() {
+    Load();
+    return gExport;
+}
+
+void SetExportChoices(const ExportOptions &chosen) {
+    Load();
+    ExportOptions o = chosen;
+    o.frame = 0;
+    const ExportOptions &g = gExport;
+    if (o.format == g.format && o.scale == g.scale && o.sheet.layout == g.sheet.layout && o.sheet.columns == g.sheet.columns &&
+        o.sheet.spacing == g.sheet.spacing && o.sheet.margin == g.sheet.margin && o.tileColumns == g.tileColumns && o.maps == g.maps &&
+        o.allFrames == g.allFrames)
+        return;
+    gExport = o;
+    Save();
 }

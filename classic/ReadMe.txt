@@ -34,6 +34,10 @@ THE BASICS
 Documents are .imj files. The modern Immij for macOS opens
 them too, so your sprites can travel forward in time.
 
+File > Export makes pictures for everything else: PNG, TIFF,
+animated GIF and PNG, spritesheets and tile maps, for the
+web and for game engines.
+
 
 Immij is MIT licensed. Source, issues and the modern version:
 https://github.com/andrewimm/immij

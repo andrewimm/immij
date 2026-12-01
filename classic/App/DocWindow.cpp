@@ -8,6 +8,7 @@
 #include "Files.h"
 #include "Clipboard.h"
 #include "Preferences.h"
+#include "ExportDialog.h"
 
 using namespace immij;
 
@@ -589,10 +590,19 @@ void DocWindow::Activate(bool active) {
     DrawCaption();
 }
 
-void DocWindow::Say(const char *text) {
+void DocWindow::Say(const char *text, bool problem) {
     message = text;
-    if (text) SysBeep(10);
+    if (text && problem) SysBeep(10);
     DrawCaption();
+}
+
+void DocWindow::Export() {
+    immij::ExportOptions o;
+    o.frame = editor->frame;
+    if (!AskExport(editor->doc, o)) return;
+    const char *said = ExportFiles(editor->doc, o, file.name);
+    SetPortWindowPort(window);
+    if (said) Say(said, false);
 }
 
 void DocWindow::SetTool(Tool t) {

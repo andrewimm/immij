@@ -48,6 +48,7 @@ resource 'MENU' (129) {
         "-", noIcon, noKey, noMark, plain;
         "Save", noIcon, "S", noMark, plain;
         "Save As\0xC9", noIcon, noKey, noMark, plain;
+        "Export\0xC9", noIcon, "E", noMark, plain;
         "-", noIcon, noKey, noMark, plain;
         "Quit", noIcon, "Q", noMark, plain
     }
@@ -220,6 +221,100 @@ type 'CNTL' {
     pstring;                  /* title */
 };
 
+/* Export's pop-ups: the format, the scale, a spritesheet's layout and how tile maps are written. */
+resource 'CNTL' (134, "Format Pop-up") {
+    {12, 76, 32, 290}, 0, visible, 0, 142, 1008, 0, ""
+};
+resource 'CNTL' (135, "Scale Pop-up") {
+    {90, 76, 110, 160}, 0, visible, 0, 143, 1008, 0, ""
+};
+resource 'CNTL' (136, "Layout Pop-up") {
+    {124, 76, 144, 200}, 0, visible, 0, 144, 1008, 0, ""
+};
+resource 'CNTL' (137, "Maps Pop-up") {
+    {124, 76, 144, 200}, 0, visible, 0, 145, 1008, 0, ""
+};
+
+resource 'MENU' (142) {
+    142, textMenuProc, allEnabled, enabled, "Format",
+    {
+        "PNG (indexed)", noIcon, noKey, noMark, plain;
+        "PNG (RGBA)", noIcon, noKey, noMark, plain;
+        "TIFF", noIcon, noKey, noMark, plain;
+        "Animated GIF", noIcon, noKey, noMark, plain;
+        "Animated PNG", noIcon, noKey, noMark, plain;
+        "PNG Sequence", noIcon, noKey, noMark, plain;
+        "Spritesheet + JSON", noIcon, noKey, noMark, plain;
+        "Tileset + Map", noIcon, noKey, noMark, plain
+    }
+};
+
+/* The modern app's scales, 1 to 16 times, written as the View caption writes zoom. */
+resource 'MENU' (143) {
+    143, textMenuProc, allEnabled, enabled, "Scale",
+    {
+        "100%", noIcon, noKey, noMark, plain;
+        "200%", noIcon, noKey, noMark, plain;
+        "300%", noIcon, noKey, noMark, plain;
+        "400%", noIcon, noKey, noMark, plain;
+        "500%", noIcon, noKey, noMark, plain;
+        "600%", noIcon, noKey, noMark, plain;
+        "800%", noIcon, noKey, noMark, plain;
+        "1000%", noIcon, noKey, noMark, plain;
+        "1600%", noIcon, noKey, noMark, plain
+    }
+};
+
+resource 'MENU' (144) {
+    144, textMenuProc, allEnabled, enabled, "Layout",
+    {
+        "Horizontal", noIcon, noKey, noMark, plain;
+        "Vertical", noIcon, noKey, noMark, plain;
+        "Grid", noIcon, noKey, noMark, plain
+    }
+};
+
+resource 'MENU' (145) {
+    145, textMenuProc, allEnabled, enabled, "Maps",
+    {
+        "Tiled JSON", noIcon, noKey, noMark, plain;
+        "CSV", noIcon, noKey, noMark, plain
+    }
+};
+
+/* Export. Items 9 to 16 are a spritesheet's options, 17 to 22 a tileset's; the dialog shows
+   the ones for the chosen format. */
+resource 'DLOG' (137, "Export") {
+    {60, 80, 300, 460}, movableDBoxProc, visible, noGoAway, 0, 137, "Export", alertPositionMainScreen
+};
+
+resource 'DITL' (137, "Export") {
+    {
+        {206, 290, 226, 366}, Button { enabled, "Export\0xC9" },
+        {206, 206, 226, 276}, Button { enabled, "Cancel" },
+        {14, 14, 30, 74}, StaticText { disabled, "Format:" },
+        {12, 76, 32, 290}, Control { enabled, 134 },
+        {40, 76, 86, 366}, StaticText { disabled, "" },
+        {92, 14, 108, 74}, StaticText { disabled, "Scale:" },
+        {90, 76, 110, 160}, Control { enabled, 135 },
+        {92, 170, 108, 366}, StaticText { disabled, "" },
+        {126, 14, 142, 74}, StaticText { disabled, "Layout:" },
+        {124, 76, 144, 200}, Control { enabled, 136 },
+        {156, 14, 172, 74}, StaticText { disabled, "Columns:" },
+        {156, 80, 172, 112}, EditText { enabled, "" },
+        {156, 126, 172, 182}, StaticText { disabled, "Spacing:" },
+        {156, 186, 172, 218}, EditText { enabled, "" },
+        {156, 232, 172, 284}, StaticText { disabled, "Margin:" },
+        {156, 288, 172, 320}, EditText { enabled, "" },
+        {126, 14, 142, 74}, StaticText { disabled, "Maps:" },
+        {124, 76, 144, 200}, Control { enabled, 137 },
+        {156, 14, 172, 74}, StaticText { disabled, "Columns:" },
+        {156, 80, 172, 112}, EditText { enabled, "" },
+        {154, 126, 172, 366}, CheckBox { enabled, "All frames, one map each" },
+        {180, 76, 196, 366}, StaticText { disabled, "" }
+    }
+};
+
 resource 'CNTL' (133, "Palette Pop-up") {
     {70, 72, 90, 290}, 0 /* title at the left */, visible, 0 /* title width */, 138 /* MENU */, 1008 /* popupMenuProc */, 0, ""
 };
@@ -280,6 +375,22 @@ resource 'DITL' (135, "Replace Palette") {
         {12, 60, 44, 464}, StaticText { disabled, "Replace the palette with \0xD2^0\0xD3?" },
         {50, 60, 96, 464}, StaticText { disabled, "^1" }
     }
+};
+
+/* Exporting over files already there: ^0 says how many. Cancel is the default. */
+resource 'DITL' (138, "Replace Files") {
+    {
+        {88, 324, 108, 392}, Button { enabled, "Cancel" },
+        {88, 236, 108, 312}, Button { enabled, "Replace" },
+        {12, 60, 44, 392}, StaticText { disabled, "^0 Replace them?" },
+        {50, 60, 80, 392}, StaticText { disabled, "Exporting writes over files with the same names in that folder." }
+    }
+};
+
+resource 'ALRT' (138, "Replace Files") {
+    {80, 80, 198, 484}, 138,
+    { OK, visible, silent; OK, visible, silent; OK, visible, silent; OK, visible, silent },
+    alertPositionMainScreen
 };
 
 resource 'ALRT' (135, "Replace Palette") {

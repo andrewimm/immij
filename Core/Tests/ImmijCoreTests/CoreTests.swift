@@ -1922,3 +1922,119 @@ func expectedRGBA(_ b: IndexedBitmap, _ p: Palette) -> [UInt8] {
         #expect(try Data(contentsOf: url) == data, "palettetext.txt is out of date: run with IMMIJ_WRITE_FIXTURES=1")
     }
 }
+
+/// Exports, for the classic C++ port: classic/Tests/fixtures/export.txt. Each line hashes what
+/// one export writes. Deflate isn't byte-for-byte between implementations, so a PNG gives two
+/// hashes: its chunks without the compressed data, and the data inflated. True-color files come
+/// from ImageIO, so they're hashed as the RGBA they decode to (transparent pixels all zero).
+/// IMMIJ_WRITE_FIXTURES=1 writes it; otherwise this checks it's current.
+@Suite struct ExportFixtures {
+    static func fnv(_ b: some Sequence<UInt8>) -> String { IMJFixtures.fnv(b) }
+
+    /// Chunk types and data with IDAT and fdAT data left out (fdAT keeps its sequence number),
+    /// then everything those chunks held, inflated, in order.
+    static func png(_ data: Data) -> String {
+        let b = [UInt8](data)
+        var chunks: [UInt8] = [], inflated: [UInt8] = []
+        var pos = 8
+        func u32(_ at: Int) -> Int { b[at..<(at + 4)].reduce(0) { $0 << 8 | Int($1) } }
+        // Every frame is the whole image: rows of filter byte and packed pixels.
+        let width = u32(16), height = u32(20), depth = Int(b[24])
+        let expected = ((width * depth + 7) / 8 + 1) * height
+        func inflate(_ z: [UInt8]) -> [UInt8] { Zlib.decompress(z, expected: expected)! }
+        while pos + 12 <= b.count {
+            let length = u32(pos), type = Array(b[(pos + 4)..<(pos + 8)]), body = Array(b[(pos + 8)..<(pos + 8 + length)])
+            chunks += type
+            switch String(decoding: type, as: UTF8.self) {
+            case "IDAT": inflated += inflate(body)
+            case "fdAT": chunks += body.prefix(4); inflated += inflate(Array(body.dropFirst(4)))
+            default: chunks += body
+            }
+            pos += 12 + length
+        }
+        return "\(fnv(chunks)) \(fnv(inflated))"
+    }
+
+    /// What a true-color export holds, as cgImage(palette:transparent:) draws it.
+    static func rgba(_ b: IndexedBitmap, _ p: Palette, transparent: Bool) -> [UInt8] {
+        b.pixels.flatMap { v -> [UInt8] in
+            if v == 0 && transparent { return [0, 0, 0, 0] }
+            let c = Int(v) < p.count ? p[Int(v)] : RGB(255, 0, 255)
+            return [c.r, c.g, c.b, 255]
+        }
+    }
+
+    /// The RGBA ImageIO reads back from a file, with transparent pixels zeroed.
+    static func decoded(_ data: Data) -> [UInt8] {
+        let source = CGImageSourceCreateWithData(data as CFData, nil)!, image = CGImageSourceCreateImageAtIndex(source, 0, nil)!
+        let w = image.width, h = image.height
+        var out = [UInt8](repeating: 0, count: w * h * 4)
+        out.withUnsafeMutableBytes { buf in
+            let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            ctx.setBlendMode(.copy)
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        return out
+    }
+
+    static func cases() -> String {
+        let s = IMJTests().samples()
+        var out = ["# per file: png|apng|gif|rgba <scale>, sheet <layout> <columns> <spacing> <margin> <scale>, tiles <columns> <scale>, tiled <columns> <scale> <frame>, csv <frame> <layer>; then hashes, or too-large"]
+        let files = zip(["one-pixel", "sample", "timing", "unicode", "tiles", "wide", "picture"], s)
+        for (file, sprite) in files {
+            let name = file == "unicode" ? "Café/☕ \"x\"\\" : file
+            out.append("file \(file) \(PaletteTextFixtures.hex(Array(name.utf8)))")
+            let p = sprite.palette, t = sprite.isIndexZeroTransparent
+            func valid(_ scale: Int) -> Bool { PixelSize(sprite.size.width * scale, sprite.size.height * scale).isValid }
+            for scale in [1, 3] {
+                guard valid(scale) else { out.append("png \(scale) too-large"); continue }
+                out.append("png \(scale) " + png(PNG.encode(sprite.flattened(frame: 0).scaled(by: scale), palette: p, transparent: t)))
+            }
+            let frames = { (scale: Int) in sprite.frames.indices.map { (sprite.flattened(frame: $0).scaled(by: scale), sprite.frames[$0].durationMS) } }
+            for scale in [1, 2] {
+                guard valid(scale) else { out += ["apng \(scale) too-large", "gif \(scale) too-large", "rgba \(scale) too-large"]; continue }
+                out.append("apng \(scale) " + png(PNG.encodeAnimated(frames(scale), palette: p, transparent: t)))
+                out.append("gif \(scale) " + fnv(GIF.encode(frames(scale), palette: p, transparent: t)))
+                let b = sprite.flattened(frame: 0).scaled(by: scale), expected = rgba(b, p, transparent: t)
+                for f in [TrueColorFormat.png, .tiff] {
+                    let d = f.encode(b.cgImage(palette: p, transparent: t))!
+                    precondition(decoded(d) == expected, "ImageIO's \(f) doesn't hold the pixels expected")
+                }
+                out.append("rgba \(scale) " + fnv(expected))
+            }
+            let layouts: [(SpriteSheet.Layout, Int, Int, Int, Int)] = [(.horizontal, 4, 0, 0, 1), (.vertical, 4, 1, 2, 2), (.grid, 3, 2, 1, 1), (.grid, 64, 0, 5, 3)]
+            for (layout, columns, spacing, margin, scale) in layouts {
+                let o = SpriteSheet.Options(layout: layout, columns: columns, spacing: spacing, margin: margin)
+                let head = "sheet \(layout.rawValue) \(columns) \(spacing) \(margin) \(scale) "
+                let size = SpriteSheet.sheetSize(frame: sprite.size, count: sprite.frames.count, options: o)
+                guard let sheet = SpriteSheet(sprite, options: o), PixelSize(size.width * scale, size.height * scale).isValid else {
+                    out.append(head + "too-large"); continue
+                }
+                let json = try! sheet.json(sprite: sprite, name: name, imageName: name + ".png", scale: scale)
+                out.append(head + png(PNG.encode(sheet.image.scaled(by: scale), palette: p, transparent: t)) + " " + fnv(json))
+            }
+            guard let set = sprite.tileset else { continue }
+            for (columns, scale) in [(16, 1), (3, 2), (1, 1)] {
+                guard let picture = TileExport.sheet(set, columns: columns, scale: scale) else { out.append("tiles \(columns) \(scale) too-large"); continue }
+                out.append("tiles \(columns) \(scale) " + png(PNG.encode(picture, palette: p, transparent: t)))
+                for f in sprite.frames.indices {
+                    let map = try! TileExport.tiledMap(sprite, frame: f, name: name, imageName: name + "_tiles.png", columns: columns, scale: scale)!
+                    out.append("tiled \(columns) \(scale) \(f) " + fnv(map))
+                }
+            }
+            for f in sprite.frames.indices {
+                for (i, l) in sprite.layers.filter(\.isTiles).enumerated() {
+                    out.append("csv \(f) \(i) " + fnv(Data(sprite.map(CelKey(layer: l.id, frame: sprite.frames[f].id)).csv.utf8)))
+                }
+            }
+        }
+        return out.joined(separator: "\n") + "\n"
+    }
+
+    @Test func exportFixturesAreCurrent() throws {
+        let url = IMJFixtures.folder.appending(path: "export.txt"), data = Data(Self.cases().utf8)
+        if ProcessInfo.processInfo.environment["IMMIJ_WRITE_FIXTURES"] != nil { try data.write(to: url) }
+        #expect(try Data(contentsOf: url) == data, "export.txt is out of date: run with IMMIJ_WRITE_FIXTURES=1")
+    }
+}
