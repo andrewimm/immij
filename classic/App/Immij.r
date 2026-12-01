@@ -74,7 +74,52 @@ resource 'MENU' (131) {
     131, textMenuProc, allEnabled, enabled, "View",
     {
         "Zoom In", noIcon, "+", noMark, plain;
-        "Zoom Out", noIcon, "-", noMark, plain
+        "Zoom Out", noIcon, "-", noMark, plain;
+        "-", noIcon, noKey, noMark, plain;
+        "Show Grids", noIcon, "'", noMark, plain;
+        "Guide Grid", noIcon, noKey, noMark, plain;  /* Tile Grid on a tile layer */
+        "Pixel Grid", noIcon, noKey, noMark, plain;
+        "Guide Size", noIcon, "\0x1B", "\0x8B", plain;  /* MENU 139 */
+        "-", noIcon, noKey, noMark, plain;
+        "Onion Skin", noIcon, noKey, noMark, plain;
+        "Onion Before", noIcon, "\0x1B", "\0x8C", plain;  /* MENU 140 */
+        "Onion After", noIcon, "\0x1B", "\0x8D", plain   /* MENU 141 */
+    }
+};
+
+/* The View menu's submenus: guide spacing, as the modern app offers it, and how many frames
+   onion skins reach back and ahead. */
+resource 'MENU' (139) {
+    139, textMenuProc, allEnabled, enabled, "Guide Size",
+    {
+        "8", noIcon, noKey, noMark, plain;
+        "16", noIcon, noKey, noMark, plain;
+        "24", noIcon, noKey, noMark, plain;
+        "32", noIcon, noKey, noMark, plain;
+        "48", noIcon, noKey, noMark, plain;
+        "64", noIcon, noKey, noMark, plain
+    }
+};
+
+resource 'MENU' (140) {
+    140, textMenuProc, allEnabled, enabled, "Onion Before",
+    {
+        "None", noIcon, noKey, noMark, plain;
+        "1 Frame", noIcon, noKey, noMark, plain;
+        "2 Frames", noIcon, noKey, noMark, plain;
+        "3 Frames", noIcon, noKey, noMark, plain;
+        "4 Frames", noIcon, noKey, noMark, plain
+    }
+};
+
+resource 'MENU' (141) {
+    141, textMenuProc, allEnabled, enabled, "Onion After",
+    {
+        "None", noIcon, noKey, noMark, plain;
+        "1 Frame", noIcon, noKey, noMark, plain;
+        "2 Frames", noIcon, noKey, noMark, plain;
+        "3 Frames", noIcon, noKey, noMark, plain;
+        "4 Frames", noIcon, noKey, noMark, plain
     }
 };
 

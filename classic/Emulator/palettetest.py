@@ -24,7 +24,7 @@ def item(n, separators):
     return 27 + 16 * (n - 1 - separators) + 6 * separators
 
 def choose(y, then=()):
-    vm.drag([(PALETTE, 9), (PALETTE, 20), (PALETTE + 20, y)] + list(then))
+    vm.menu([(PALETTE, 9), (PALETTE, 20), (PALETTE + 20, y)] + list(then))
     time.sleep(1.5)
 
 def swatches():

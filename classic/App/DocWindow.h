@@ -3,6 +3,7 @@
 #include "../Core/Palette.h"
 #include <Multiverse.h>
 #include "../Core/Editor.h"
+#include "../Core/View.h"
 
 class DocWindow {
 public:
@@ -70,6 +71,26 @@ public:
     void SaveToLibrary();
 
     immij::Editor &Edits() { return *editor; }
+
+    // The View menu, as the modern app's. Which grids are drawn holds for every window and is
+    // remembered (Preferences.h); hiding them all, the guide size and onion skins are each window's.
+    bool ShowsGrids() const { return !hidesGrids; }
+    void SetShowsGrids(bool on);
+    /// The stage grid for the chosen layer: tile edges on a tile layer, guides otherwise.
+    bool IsTileLayer() const;
+    bool ShowsStageGrid() const;
+    void SetShowsStageGrid(bool on);
+    bool ShowsPixelGrid() const;
+    void SetShowsPixelGrid(bool on);
+    int GuideSize() const { return guideSize; }
+    void SetGuideSize(int size);
+    bool ShowsOnionSkin() const { return onion; }
+    void SetShowsOnionSkin(bool on);
+    int OnionBefore() const { return onionBefore; }
+    int OnionAfter() const { return onionAfter; }
+    void SetOnionReach(int before, int after);
+    /// After the grids change in one window: every window redraws.
+    static void GridsChanged();
 
     /// While a scroll bar tracks: the window it's in, and what each step does. (A free function
     /// calls this: GCC's 68k back end can't make a member function `pascal`.)
@@ -145,7 +166,7 @@ private:
     FSSpec file;          // for an untitled window, only its name is used
     bool hasFile = true;  // false until an untitled sprite is first saved
     immij::Bytes flat;  // the current frame, flattened
-    GWorldPtr view = nullptr;
+    GWorldPtr view = nullptr;  // 8-bit with `colors`, or 32-bit while onion skins or grids show
     CTabHandle colors = nullptr;
     uint8_t checker[2] = {0, 0};
     int zoom = 1;
@@ -161,4 +182,15 @@ private:
     UInt32 clickWhen = 0;  // when the click being handled happened
     UInt32 lastClick = 0;
     int lastRow = -1;
+    bool hidesGrids = false, onion = false;
+    int guideSize = 8, onionBefore = 1, onionAfter = 1;
+    // The onion skins showing, and their frames flattened, as of `onionKey`.
+    std::vector<immij::OnionSkin> skins;
+    std::vector<immij::Bytes> skinPixels;
+    unsigned long onionKey[4] = {~0UL, 0, 0, 0};
+    void UpdateOnionSkins();
+    /// Spacing of the stage grid's lines, 0 if it isn't showing.
+    void StageGridSize(int &width, int &height) const;
+    bool HasOverlays() const;
+    void ComposeRGB(const Rect &screen, const Rect &visible, const Rect &canvas);
 };

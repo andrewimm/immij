@@ -145,6 +145,18 @@ def drag(points):
     button(False)
     time.sleep(0.3)
 
+def menu(points):
+    """Like drag, for menus: checks where the pointer is at each point and waits there, so a
+    submenu has opened before the pointer moves into it. Moves the button is held through can
+    land off target, which by dead reckoning would choose a neighboring item."""
+    goto(*points[0])
+    button(True)
+    for p in points[1:]:
+        goto(*p)
+        time.sleep(0.4)
+    button(False)
+    time.sleep(0.3)
+
 def click(x, y, modifiers=()):
     goto(x, y)
     for m in modifiers:

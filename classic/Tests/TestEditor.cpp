@@ -3,6 +3,7 @@
 #include <string.h>
 #include <sstream>
 #include "../Core/Editor.h"
+#include "../Core/View.h"
 #include "../Core/IMJ.h"
 #include "Check.h"
 
@@ -717,7 +718,37 @@ static void TestClipData() {
     CHECK(ClipFromRGB(many.data(), 4097, 1, 1024, pic) == kImageTooLarge, "too wide");
 }
 
+/// Onion skins and grid colors, as the modern app's scene and shader make them.
+static void TestView() {
+    // Farthest first, red before and blue after, at half strength over the distance.
+    std::vector<OnionSkin> s = OnionSkins(3, 8, 2, 1);
+    CHECK(s.size() == 3 && s[0].frame == 1 && s[1].frame == 2 && s[2].frame == 4, "frames %d", (int)s.size());
+    CHECK(s[0].alpha == 64 && s[1].alpha == 128 && s[2].alpha == 128, "alphas");
+    CHECK(s[0].tint.r == 242 && s[1].tint.r == 242 && s[2].tint.b == 255 && s[2].tint.r == 51, "tints");
+    CHECK(OnionSkins(0, 8, 1, 1).size() == 1 && OnionSkins(7, 8, 1, 1)[0].frame == 6, "the ends have one side");
+    CHECK(OnionSkins(0, 1, 4, 4).empty() && OnionSkins(3, 8, 0, 0).empty(), "none");
+    s = OnionSkins(4, 9, 9, 9);
+    CHECK(s.size() == 8 && s[0].frame == 0 && s[0].alpha == 32 && s[7].frame == 5, "reach stops at 4");
+    CHECK(OnionSkins(4, 9, 3, 3)[0].alpha == 43, "a third, rounded");
+
+    // Mixing rounds to nearest, both ways.
+    Color c = Mix({0, 255, 100}, {255, 0, 100}, 128);
+    CHECK(c.r == 128 && c.g == 127 && c.b == 100, "half %d %d %d", c.r, c.g, c.b);
+    c = Mix({10, 20, 30}, {200, 100, 0}, 0);
+    CHECK(c.r == 10 && c.g == 20 && c.b == 30, "none");
+    c = Mix({10, 20, 30}, {200, 100, 0}, 256);
+    CHECK(c.r == 200 && c.g == 100 && c.b == 0, "all");
+    // The shader's numbers: 0.6 of the tint, then the skin's alpha; 0.28 gray; 0.75 blue.
+    c = Ghost({255, 255, 255}, {0, 0, 0}, {0, {242, 64, 64}, 128});
+    CHECK(c.r == 200 && c.g == 147 && c.b == 147, "ghost %d %d %d", c.r, c.g, c.b);
+    c = PixelLine({255, 255, 255});
+    CHECK(c.r == 219, "pixel line %d", c.r);
+    c = TileLine({0, 0, 0});
+    CHECK(c.r == 29 && c.g == 105 && c.b == 191, "tile line %d %d %d", c.r, c.g, c.b);
+}
+
 void RunEditorTests() {
+    TestView();
     TestClipboard();
     TestClipData();
     TestShapes();

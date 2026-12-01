@@ -10,12 +10,13 @@
 #include <string.h>
 
 enum { kMenuBar = 128, kAppleMenu = 128, kFileMenu = 129, kEditMenu = 130, kViewMenu = 131, kLayerMenu = 132, kFrameMenu = 133, kPaletteMenu = 134,
-       kSpriteMenu = 135, kReplaceMenu = 136, kRemoveFromLibraryMenu = 137 };
+       kSpriteMenu = 135, kReplaceMenu = 136, kRemoveFromLibraryMenu = 137, kGuideSizeMenu = 139, kOnionBeforeMenu, kOnionAfterMenu };
 enum { kAboutItem = 1 };
 enum { kNewItem = 1, kOpenItem = 2, kCloseItem = 3, kSaveItem = 5, kSaveAsItem = 6, kQuitItem = 8 };
 enum { kCanvasSizeItem = 1, kFlipHorizontalItem = 3, kFlipVerticalItem };
 enum { kUndoItem = 1, kRedoItem = 2, kCutItem = 4, kCopyItem, kPasteItem, kClearItem, kSelectAllItem = 9, kDeselectItem = 10 };
-enum { kZoomInItem = 1, kZoomOutItem = 2 };
+enum { kZoomInItem = 1, kZoomOutItem = 2, kShowGridsItem = 4, kStageGridItem, kPixelGridItem, kGuideSizeItem, kOnionSkinItem = 9,
+       kOnionBeforeItem, kOnionAfterItem };
 enum { kAddLayerItem = 1, kDuplicateLayerItem, kMergeDownItem, kDeleteLayerItem, kRenameLayerItem = 6, kHideLayerItem, kLockLayerItem,
        kLayerListStart = 10 };
 enum { kEditColorItem = 1, kAddColorItem, kRemoveColorItem, kReplaceItem = 5, kLoadPaletteItem, kSaveToLibraryItem = 8,
@@ -61,7 +62,25 @@ static void UpdateMenus() {
     DocWindow *d = DocWindow::Front();
     RefreshLibraryMenus();
     for (short item : {kCloseItem, kSaveItem, kSaveAsItem}) Enable(kFileMenu, item, d);
-    for (short item : {kZoomInItem, kZoomOutItem}) Enable(kViewMenu, item, d);
+    Enable(kViewMenu, 0, d);
+    if (d) {
+        // Checked as the modern app's toggles are: each shows its own state, under Show Grids.
+        MenuHandle view = GetMenuHandle(kViewMenu);
+        CheckMenuItem(view, kShowGridsItem, d->ShowsGrids());
+        SetMenuItemText(view, kStageGridItem, d->IsTileLayer() ? "\pTile Grid" : "\pGuide Grid");
+        CheckMenuItem(view, kStageGridItem, d->ShowsStageGrid());
+        CheckMenuItem(view, kPixelGridItem, d->ShowsPixelGrid());
+        Enable(kViewMenu, kGuideSizeItem, !d->IsTileLayer() && d->ShowsStageGrid());
+        CheckMenuItem(view, kOnionSkinItem, d->ShowsOnionSkin());
+        Enable(kViewMenu, kOnionBeforeItem, d->ShowsOnionSkin());
+        Enable(kViewMenu, kOnionAfterItem, d->ShowsOnionSkin());
+        for (short i = 0; i < immij::kGuideSizeCount; i++)
+            CheckMenuItem(GetMenuHandle(kGuideSizeMenu), i + 1, immij::kGuideSizes[i] == d->GuideSize());
+        for (short i = 0; i <= immij::kOnionReach; i++) {
+            CheckMenuItem(GetMenuHandle(kOnionBeforeMenu), i + 1, i == d->OnionBefore());
+            CheckMenuItem(GetMenuHandle(kOnionAfterMenu), i + 1, i == d->OnionAfter());
+        }
+    }
     Enable(kFrameMenu, 0, d);
     Enable(kLayerMenu, 0, d);
     Enable(kPaletteMenu, 0, d);
@@ -178,6 +197,19 @@ static void DoMenu(long choice) {
         if (!d) break;
         if (item == kZoomInItem) d->ZoomBy(1);
         else if (item == kZoomOutItem) d->ZoomBy(-1);
+        else if (item == kShowGridsItem) d->SetShowsGrids(!d->ShowsGrids());
+        else if (item == kStageGridItem) d->SetShowsStageGrid(!d->ShowsStageGrid());
+        else if (item == kPixelGridItem) d->SetShowsPixelGrid(!d->ShowsPixelGrid());
+        else if (item == kOnionSkinItem) d->SetShowsOnionSkin(!d->ShowsOnionSkin());
+        break;
+    case kGuideSizeMenu:
+        if (d && item >= 1 && item <= immij::kGuideSizeCount) d->SetGuideSize(immij::kGuideSizes[item - 1]);
+        break;
+    case kOnionBeforeMenu:
+        if (d) d->SetOnionReach(item - 1, d->OnionAfter());
+        break;
+    case kOnionAfterMenu:
+        if (d) d->SetOnionReach(d->OnionBefore(), item - 1);
         break;
     case kReplaceMenu:
         if (d && ChoiceForItem(item, true) >= 0) d->ReplacePalette(PaletteChoice(ChoiceForItem(item, true)));
@@ -394,6 +426,7 @@ int main() {
     // Palette's submenus, filled from the library.
     InsertMenu(GetMenu(kReplaceMenu), -1 /* hierMenu */);
     InsertMenu(GetMenu(kRemoveFromLibraryMenu), -1);
+    for (short id : {kGuideSizeMenu, kOnionBeforeMenu, kOnionAfterMenu}) InsertMenu(GetMenu(id), -1);
     RefreshLibraryMenus();
 #if !TARGET_API_MAC_CARBON
     AppendResMenu(GetMenuHandle(kAppleMenu), 'DRVR');

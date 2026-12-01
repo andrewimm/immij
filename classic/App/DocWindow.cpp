@@ -7,6 +7,7 @@
 #include "Library.h"
 #include "Files.h"
 #include "Clipboard.h"
+#include "Preferences.h"
 
 using namespace immij;
 
@@ -531,6 +532,8 @@ void DocWindow::TogglePlaying() {
     TimelineButton(Timeline(), 1, b);
     DrawButton(b, playing ? kStopGlyph : kPlayGlyph, true);
     DrawCaption();
+    // Onion skins hide while it plays.
+    if (onion) DrawCanvas(nullptr);
 }
 
 UInt32 DocWindow::SleepTicks() {
@@ -599,21 +602,26 @@ void DocWindow::SetTool(Tool t) {
 }
 
 void DocWindow::SetLayer(int l) {
+    bool tiles = IsTileLayer();
     editor->layer = l;
     message = nullptr;
     Reveal();
     SetPortWindowPort(window);
     DrawLayers();
     DrawCaption();
+    // The stage grid follows the layer: tile edges or guides.
+    if (tiles != IsTileLayer() && !hidesGrids) DrawCanvas(nullptr);
 }
 
 void DocWindow::Undo(bool redo) {
     int frame = editor->frame;
     size_t layers = editor->doc.layers.size(), frames = editor->doc.frames.size();
     PixelRect r = redo ? editor->Redo() : editor->Undo();
+    // Stopping brings back onion skins, all over the canvas.
+    bool stopped = playing && onion;
     playing = false;
     SetPortWindowPort(window);
-    bool small = r.width < editor->doc.width || r.height < editor->doc.height;
+    bool small = !stopped && (r.width < editor->doc.width || r.height < editor->doc.height);
     if (editor->frame == frame && small && layers == editor->doc.layers.size() && frames == editor->doc.frames.size()) {
         editor->doc.Flatten(frame, flat.data(), r.x, r.y, r.maxX(), r.maxY());
         DrawCanvas(&r);
@@ -630,19 +638,24 @@ void DocWindow::Undo(bool redo) {
 /// become the checkerboard.
 void DocWindow::Compose(const Rect &screen, const Rect &visible, const Rect &canvas) {
     int w = visible.right - visible.left, h = visible.bottom - visible.top;
+    // Onion skins and grids blend colors, which palette indices can't: then the view is 32-bit.
+    bool rgb = HasOverlays();
+    short depth = rgb ? 32 : 8;
     Rect bounds;
     SetRect(&bounds, 0, 0, w, h);
     if (view) {
-        Rect old = (**GetGWorldPixMap(view)).bounds;
-        if (old.right - old.left != w || old.bottom - old.top != h) {
+        PixMapHandle pm = GetGWorldPixMap(view);
+        Rect old = (**pm).bounds;
+        if (old.right - old.left != w || old.bottom - old.top != h || (**pm).pixelSize != depth) {
             DisposeGWorld(view);
             view = nullptr;
         }
     }
-    if (!view && NewGWorld(&view, 8, &bounds, colors, NULL, 0) != noErr) {
+    if (!view && NewGWorld(&view, depth, &bounds, rgb ? NULL : colors, NULL, 0) != noErr) {
         view = nullptr;
         return;
     }
+    if (rgb) return ComposeRGB(screen, visible, canvas);
     PixMapHandle pm = GetGWorldPixMap(view);
     if (!LockPixels(pm)) return;
     uint8_t *base = (uint8_t *)GetPixBaseAddr(pm);
@@ -658,6 +671,140 @@ void DocWindow::Compose(const Rect &screen, const Rect &visible, const Rect &can
         for (int sx = 0; sx < screen.right - screen.left; sx++) {
             uint8_t v = src[x];
             out[sx] = v || !see ? v : checker[((px + sx) / kChecker + band) & 1];
+            if (++sub == zoom) sub = 0, x++;
+        }
+    }
+    UnlockPixels(pm);
+}
+
+bool DocWindow::IsTileLayer() const { return editor->doc.layers[editor->layer].isTiles() && editor->doc.hasTiles(); }
+
+/// The grid bit the stage grid means for the chosen layer.
+static uint32_t StageGridBit(bool tiles) { return tiles ? immij::kGridStageTiles : immij::kGridStageGuides; }
+
+bool DocWindow::ShowsStageGrid() const { return !hidesGrids && (Grids() & StageGridBit(IsTileLayer())); }
+bool DocWindow::ShowsPixelGrid() const { return !hidesGrids && (Grids() & immij::kGridStagePixels); }
+
+void DocWindow::StageGridSize(int &width, int &height) const {
+    width = height = 0;
+    if (!ShowsStageGrid()) return;
+    if (IsTileLayer()) width = editor->doc.tileset.width, height = editor->doc.tileset.height;
+    else width = height = guideSize;
+}
+
+bool DocWindow::HasOverlays() const {
+    int w, h;
+    StageGridSize(w, h);
+    return w || (ShowsPixelGrid() && zoom >= immij::kPixelGridZoom) || (onion && !playing && editor->doc.frames.size() > 1);
+}
+
+void DocWindow::GridsChanged() {
+    for (DocWindow *d = windows; d; d = d->next) {
+        d->DrawCanvas(nullptr);
+        FlushWindow(d->window);
+    }
+}
+
+/// As the modern app's: asking for one grid while all are hidden means wanting to see it, and
+/// only it.
+static void ShowGrid(bool &hidden, uint32_t bit, bool on) {
+    uint32_t grids = Grids();
+    if (hidden) {
+        hidden = false;
+        grids = on ? bit : grids & ~bit;
+    } else {
+        grids = on ? grids | bit : grids & ~bit;
+    }
+    SetGrids(grids);
+}
+
+void DocWindow::SetShowsGrids(bool on) {
+    hidesGrids = !on;
+    DrawCanvas(nullptr);
+    FlushWindow(window);
+}
+
+void DocWindow::SetShowsStageGrid(bool on) {
+    ShowGrid(hidesGrids, StageGridBit(IsTileLayer()), on);
+    GridsChanged();
+}
+
+void DocWindow::SetShowsPixelGrid(bool on) {
+    ShowGrid(hidesGrids, immij::kGridStagePixels, on);
+    GridsChanged();
+}
+
+void DocWindow::SetGuideSize(int size) {
+    guideSize = size;
+    DrawCanvas(nullptr);
+    FlushWindow(window);
+}
+
+void DocWindow::SetShowsOnionSkin(bool on) {
+    onion = on;
+    if (!on) skins.clear(), skinPixels.clear(), onionKey[0] = ~0UL;
+    DrawCanvas(nullptr);
+    FlushWindow(window);
+}
+
+void DocWindow::SetOnionReach(int before, int after) {
+    onionBefore = before, onionAfter = after;
+    DrawCanvas(nullptr);
+    FlushWindow(window);
+}
+
+/// Flattens the frames the onion skins show, when the frame, the reach or the document changed.
+void DocWindow::UpdateOnionSkins() {
+    unsigned long key[4] = {(unsigned long)editor->frame, editor->changeCount, (unsigned long)onionBefore, (unsigned long)onionAfter};
+    if (!memcmp(key, onionKey, sizeof key)) return;
+    memcpy(onionKey, key, sizeof key);
+    const Document &doc = editor->doc;
+    skins = immij::OnionSkins(editor->frame, (int)doc.frames.size(), onionBefore, onionAfter);
+    skinPixels.resize(skins.size());
+    for (size_t i = 0; i < skins.size(); i++) {
+        skinPixels[i].resize((size_t)doc.width * doc.height);
+        doc.Flatten(skins[i].frame, skinPixels[i].data());
+    }
+}
+
+/// Compose, in color: the art over its onion skins, with the grids over both, blended as the
+/// modern app's shader blends them.
+void DocWindow::ComposeRGB(const Rect &screen, const Rect &visible, const Rect &canvas) {
+    if (onion && !playing) UpdateOnionSkins();
+    size_t ghosts = onion && !playing ? skins.size() : 0;
+    int gw, gh;
+    StageGridSize(gw, gh);
+    bool pixelGrid = ShowsPixelGrid() && zoom >= immij::kPixelGridZoom;
+    PixMapHandle pm = GetGWorldPixMap(view);
+    if (!LockPixels(pm)) return;
+    uint8_t *base = (uint8_t *)GetPixBaseAddr(pm);
+    long rowBytes = (**pm).rowBytes & 0x3FFF;
+    const Document &doc = editor->doc;
+    int n = (int)doc.colors.size();
+    bool see = doc.isIndexZeroTransparent;
+    const immij::Color squares[2] = {{255, 255, 255}, {204, 204, 204}};
+    int px = screen.left - canvas.left;
+    for (int sy = screen.top; sy < screen.bottom; sy++) {
+        int py = sy - canvas.top, y = py / zoom;
+        size_t row = (size_t)y * doc.width;
+        const uint8_t *src = flat.data() + row;
+        uint8_t *out = base + (sy - visible.top) * rowBytes + (screen.left - visible.left) * 4;
+        bool top = py % zoom == 0, tileTop = gh && top && y % gh == 0 && y != 0;
+        int x = px / zoom, sub = px % zoom, band = py / kChecker;
+        for (int sx = 0; sx < screen.right - screen.left; sx++, out += 4) {
+            uint8_t v = src[x];
+            immij::Color c;
+            if (v) {
+                c = doc.colors[v < n ? v : n - 1];
+            } else {
+                c = see ? squares[((px + sx) / kChecker + band) & 1] : doc.colors[0];
+                for (size_t g = 0; g < ghosts; g++)
+                    if (uint8_t o = skinPixels[g][row + x]) c = immij::Ghost(c, doc.colors[o < n ? o : n - 1], skins[g]);
+            }
+            bool left = sub == 0;
+            if (tileTop || (gw && left && x % gw == 0 && x != 0)) c = immij::TileLine(c);
+            if (pixelGrid && (left || top)) c = immij::PixelLine(c);
+            out[0] = 0, out[1] = c.r, out[2] = c.g, out[3] = c.b;
             if (++sub == zoom) sub = 0, x++;
         }
     }
