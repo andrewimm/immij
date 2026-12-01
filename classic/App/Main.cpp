@@ -6,14 +6,15 @@
 #include "DocWindow.h"
 #include "Files.h"
 #include "Library.h"
+#include "Clipboard.h"
 #include <string.h>
 
 enum { kMenuBar = 128, kAppleMenu = 128, kFileMenu = 129, kEditMenu = 130, kViewMenu = 131, kLayerMenu = 132, kFrameMenu = 133, kPaletteMenu = 134,
        kSpriteMenu = 135, kReplaceMenu = 136, kRemoveFromLibraryMenu = 137 };
 enum { kAboutItem = 1 };
 enum { kNewItem = 1, kOpenItem = 2, kCloseItem = 3, kSaveItem = 5, kSaveAsItem = 6, kQuitItem = 8 };
-enum { kCanvasSizeItem = 1 };
-enum { kUndoItem = 1, kRedoItem = 2, kClearItem = 7, kSelectAllItem = 9, kDeselectItem = 10 };
+enum { kCanvasSizeItem = 1, kFlipHorizontalItem = 3, kFlipVerticalItem };
+enum { kUndoItem = 1, kRedoItem = 2, kCutItem = 4, kCopyItem, kPasteItem, kClearItem, kSelectAllItem = 9, kDeselectItem = 10 };
 enum { kZoomInItem = 1, kZoomOutItem = 2 };
 enum { kAddLayerItem = 1, kDuplicateLayerItem, kMergeDownItem, kDeleteLayerItem, kRenameLayerItem = 6, kHideLayerItem, kLockLayerItem,
        kLayerListStart = 10 };
@@ -82,14 +83,15 @@ static void UpdateMenus() {
         SetMenuItemText(GetMenuHandle(kFrameMenu), kPlayItem, d->IsPlaying() ? "\pStop" : "\pPlay");
     }
 
-    // Undo and Redo name what they'd do; the rest of Edit is for desk accessories for now.
+    // Undo and Redo name what they'd do. Without a selection, Cut, Copy and Clear take the whole
+    // layer, as the modern app's do. A desk accessory in front gets the lot.
     bool desk = !d && FrontWindow();
     Enable(kEditMenu, kUndoItem, (d && d->Edits().CanUndo()) || desk);
     Enable(kEditMenu, kRedoItem, d && d->Edits().CanRedo());
     SetItemText(kEditMenu, kUndoItem, "Undo", d ? d->Edits().UndoName() : "");
     SetItemText(kEditMenu, kRedoItem, "Redo", d ? d->Edits().RedoName() : "");
-    for (short item = 4; item <= 6; item++) Enable(kEditMenu, item, desk);
-    Enable(kEditMenu, kClearItem, desk || (d && d->Edits().HasSelection()));
+    for (short item : {kCutItem, kCopyItem, kClearItem}) Enable(kEditMenu, item, desk || d);
+    Enable(kEditMenu, kPasteItem, desk || (d && CanPaste()));
     Enable(kEditMenu, kSelectAllItem, d);
     Enable(kEditMenu, kDeselectItem, d && d->Edits().HasSelection());
 
@@ -161,6 +163,9 @@ static void DoMenu(long choice) {
     case kEditMenu:
         if (d && item == kUndoItem) d->Undo(false);
         else if (d && item == kRedoItem) d->Undo(true);
+        else if (d && item == kCutItem) d->Cut();
+        else if (d && item == kCopyItem) d->Copy();
+        else if (d && item == kPasteItem) d->Paste();
         else if (d && item == kClearItem) d->ClearSelection();
         else if (d && item == kSelectAllItem) d->SelectAll();
         else if (d && item == kDeselectItem) d->Deselect();
@@ -184,6 +189,8 @@ static void DoMenu(long choice) {
         break;
     case kSpriteMenu:
         if (d && item == kCanvasSizeItem) d->CanvasSize();
+        else if (d && item == kFlipHorizontalItem) d->Flip(true);
+        else if (d && item == kFlipVerticalItem) d->Flip(false);
         break;
     case kLayerMenu: {
         if (!d) break;

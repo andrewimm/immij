@@ -36,6 +36,11 @@ public:
     void SelectAll();
     void Deselect();
     void ClearSelection();
+    void Cut();
+    void Copy();
+    void Paste();
+    /// Sprite > Flip Horizontal and Flip Vertical.
+    void Flip(bool horizontally);
     /// The cursor for a point in the window: a crosshair over the canvas.
     bool IsOverCanvas(Point where);
 

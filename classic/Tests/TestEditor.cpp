@@ -572,7 +572,154 @@ static void TestSelection() {
     CHECK(!e.HasSelection(), "an invisible selection goes");
 }
 
+/// Copy, Cut, Paste and Flip, as the modern app's Editor does them.
+static void TestClipboard() {
+    Editor e(Blank(6, 4, 1, 1));
+    SetRows(e, "123000\n450000\n000000\n000000\n");
+
+    // Copying takes the selection, with its place and palette; or the whole layer.
+    Clip c;
+    e.selection = PixelRect(0, 0, 2, 2);
+    CHECK(e.Copy(c) && c.x == 0 && c.y == 0 && c.width == 2 && c.height == 2, "copied the selection");
+    CHECK(c.pixels == Bytes({1, 2, 4, 5}) && c.colors.size() == 6 && c.colors[3].r == 120, "its pixels and colors");
+    unsigned long count = e.changeCount;
+    e.selection = PixelRect(4, 3, 9, 9);
+    CHECK(e.Copy(c) && c.x == 4 && c.y == 3 && c.width == 2 && c.height == 1, "only what's on the canvas");
+    CHECK(e.changeCount == count, "copying changes nothing");
+    e.Deselect();
+    CHECK(e.Copy(c) && c.width == 6 && c.height == 4 && c.pixels.size() == 24 && c.pixels[2] == 3, "the whole layer");
+
+    // Pasting puts it back where it came from, over the layer, ready to move.
+    e.selection = PixelRect(0, 0, 2, 1);
+    e.Copy(c);
+    e.Deselect();
+    e.tool = kPencil;
+    e.layer = 0;
+    SetRows(e, "000000\n000000\n000000\n000000\n");
+    e.Paste(c);
+    CHECK(Rows(e) == "120000\n000000\n000000\n000000\n", "pasted in place:\n%s", Rows(e).c_str());
+    CHECK(e.selection == PixelRect(0, 0, 2, 1) && e.tool == kMove && strcmp(e.UndoName(), "Paste") == 0, "selected, to move");
+    // What it lands on comes back when it moves on: it floats until something else happens.
+    SetRows(e, "330000\n000000\n000000\n000000\n");
+    e.Deselect();
+    e.selection = PixelRect(0, 0, 1, 1);
+    Clip one;
+    e.Copy(one);
+    e.selection = PixelRect();
+    SetRows(e, "000000\n050000\n000000\n000000\n");
+    one.x = 1, one.y = 1;
+    e.Paste(one);
+    CHECK(Rows(e) == "000000\n030000\n000000\n000000\n", "over the 5:\n%s", Rows(e).c_str());
+    e.Nudge(1, 0);
+    CHECK(Rows(e) == "000000\n053000\n000000\n000000\n", "the 5 is still under it:\n%s", Rows(e).c_str());
+    e.Undo();
+    e.Undo();
+    CHECK(Rows(e) == "000000\n050000\n000000\n000000\n", "undone:\n%s", Rows(e).c_str());
+    // The clip's 0s let the layer show through.
+    Clip holey;
+    holey.width = 2, holey.height = 1, holey.pixels = {0, 2}, holey.colors = e.doc.colors;
+    holey.x = 0, holey.y = 1;
+    e.Paste(holey);
+    CHECK(Rows(e) == "000000\n020000\n000000\n000000\n", "see-through:\n%s", Rows(e).c_str());
+
+    // Off this canvas, it comes in at the top left.
+    Clip far = holey;
+    far.x = 20, far.y = -3;
+    e.Deselect();
+    e.Paste(far);
+    CHECK(e.selection == PixelRect(0, 0, 2, 1) && Rows(e).substr(0, 7) == "020000\n", "top left:\n%s", Rows(e).c_str());
+
+    // From another palette, each color becomes this one's nearest: never 0, and 0 stays 0.
+    Clip other;
+    other.width = 4, other.height = 1, other.x = 0, other.y = 3;
+    other.colors = {{200, 0, 0}, {205, 0, 0}, {39, 1, 0}, {0, 0, 0}};
+    other.pixels = {0, 1, 2, 3};
+    e.Deselect();
+    e.Paste(other);
+    CHECK(Rows(e).substr(21) == "051100\n", "nearest colors:\n%s", Rows(e).c_str());
+    e.Undo();
+    other.pixels = {7, 9, 1, 1};
+    e.Paste(other);
+    CHECK(Rows(e).substr(21) == "005500\n", "indices past its palette are 0:\n%s", Rows(e).c_str());
+    Clip junk = other;
+    junk.pixels.pop_back();
+    count = e.changeCount;
+    e.Paste(junk);
+    CHECK(e.changeCount == count, "a clip that doesn't add up is ignored");
+
+    // A locked layer refuses.
+    e.doc.layers[0].flags |= kLayerLocked;
+    CHECK(e.Paste(other).isEmpty() && e.refusal, "locked");
+    e.doc.layers[0].flags &= ~kLayerLocked;
+
+    // Cutting copies, then clears; Clear without a selection clears the layer, like Delete.
+    SetRows(e, "123000\n450000\n000000\n000000\n");
+    e.selection = PixelRect(1, 0, 2, 2);
+    e.Cut(c);
+    CHECK(c.pixels == Bytes({2, 3, 5, 0}) && Rows(e) == "100000\n400000\n000000\n000000\n", "cut:\n%s", Rows(e).c_str());
+    CHECK(strcmp(e.UndoName(), "Clear") == 0, "cutting is a Clear");
+    e.Deselect();
+    e.ClearSelection();
+    CHECK(Rows(e) == "000000\n000000\n000000\n000000\n" && e.doc.layers[0].cels[0].pixels.empty(), "whole layer cleared");
+    e.Undo();
+    CHECK(Rows(e) == "100000\n400000\n000000\n000000\n", "and back");
+
+    // Flips mirror the selection, or the layer.
+    SetRows(e, "123000\n450000\n000000\n000000\n");
+    e.selection = PixelRect(0, 0, 3, 2);
+    e.Flip(true);
+    CHECK(Rows(e) == "321000\n054000\n000000\n000000\n" && strcmp(e.UndoName(), "Flip Horizontal") == 0, "flipped across:\n%s", Rows(e).c_str());
+    e.Flip(false);
+    CHECK(Rows(e) == "054000\n321000\n000000\n000000\n" && strcmp(e.UndoName(), "Flip Vertical") == 0, "flipped over:\n%s", Rows(e).c_str());
+    e.Deselect();
+    e.Flip(true);
+    CHECK(Rows(e) == "000450\n000123\n000000\n000000\n", "the whole layer:\n%s", Rows(e).c_str());
+    e.Flip(false);
+    CHECK(Rows(e) == "000000\n000000\n000123\n000450\n", "the whole layer over:\n%s", Rows(e).c_str());
+    e.Undo(), e.Undo(), e.Undo(), e.Undo();
+    CHECK(Rows(e) == "123000\n450000\n000000\n000000\n", "all undone:\n%s", Rows(e).c_str());
+
+    // Tile layers aren't copied yet.
+    e.doc.layers[0].flags |= kLayerTiles;
+    CHECK(!e.Copy(c) && e.refusal, "tile layer");
+    e.doc.layers[0].flags &= ~kLayerTiles;
+}
+
+/// The scrap's own flavor, and pictures from other apps.
+static void TestClipData() {
+    Clip c;
+    c.x = -3, c.y = 300, c.width = 2, c.height = 3;
+    c.colors = {{1, 2, 3}, {250, 251, 252}};
+    c.pixels = {0, 1, 1, 0, 0, 1};
+    Bytes d = ClipData(c);
+    CHECK(d.size() == 10 + 6 + 6 && d[0] == 0xFF && d[1] == 0xFD, "encoded, x signed");
+    Clip back;
+    CHECK(ReadClip(d.data(), d.size(), back) && back.x == -3 && back.y == 300 && back.width == 2 && back.height == 3, "read back");
+    CHECK(back.pixels == c.pixels && back.colors.size() == 2 && back.colors[1].b == 252, "pixels and colors");
+    CHECK(!ReadClip(d.data(), d.size() - 1, back) && !ReadClip(d.data(), 9, back), "short");
+    d.push_back(0);
+    CHECK(!ReadClip(d.data(), d.size(), back), "long");
+    Bytes zero = ClipData(Clip());
+    CHECK(!ReadClip(zero.data(), zero.size(), back), "empty");
+
+    // Each new color gets the next index after 0, which stays for transparency.
+    uint8_t rgb[2][3][4] = {{{0, 9, 9, 9}, {0, 0, 0, 0}, {0, 9, 9, 9}}, {{0, 1, 2, 3}, {0, 0, 0, 0}, {0, 0, 0, 0}}};
+    Clip pic;
+    pic.x = 5;
+    CHECK(ClipFromRGB(&rgb[0][0][0], 3, 2, 12, pic) == kImageOK, "imported");
+    CHECK(pic.x == 0 && pic.width == 3 && pic.height == 2 && pic.pixels == Bytes({1, 2, 1, 3, 2, 2}), "indices in order");
+    CHECK(pic.colors.size() == 4 && pic.colors[0].r == 0 && pic.colors[1].g == 9 && pic.colors[2].r == 0 && pic.colors[3].b == 3, "colors");
+    // 255 colors fit beside index 0; 256 don't.
+    std::vector<uint8_t> many(256 * 4);
+    for (int i = 0; i < 256; i++) many[i * 4 + 1] = (uint8_t)i, many[i * 4 + 2] = 7;
+    CHECK(ClipFromRGB(many.data(), 255, 1, 1024, pic) == kImageOK && pic.colors.size() == 256, "255 colors");
+    CHECK(ClipFromRGB(many.data(), 256, 1, 1024, pic) == kImageTooManyColors, "256 colors");
+    CHECK(ClipFromRGB(many.data(), 4097, 1, 1024, pic) == kImageTooLarge, "too wide");
+}
+
 void RunEditorTests() {
+    TestClipboard();
+    TestClipData();
     TestShapes();
     TestSelection();
     TestPaletteChoices();

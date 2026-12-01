@@ -114,7 +114,10 @@ resource 'MENU' (133) {
 resource 'MENU' (135) {
     135, textMenuProc, allEnabled, enabled, "Sprite",
     {
-        "Canvas Size\0xC9", noIcon, noKey, noMark, plain
+        "Canvas Size\0xC9", noIcon, noKey, noMark, plain;
+        "-", noIcon, noKey, noMark, plain;
+        "Flip Horizontal", noIcon, noKey, noMark, plain;
+        "Flip Vertical", noIcon, noKey, noMark, plain
     }
 };
 

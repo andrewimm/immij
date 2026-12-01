@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include "Library.h"
 #include "Files.h"
+#include "Clipboard.h"
 
 using namespace immij;
 
@@ -779,6 +780,33 @@ void DocWindow::Deselect() {
 }
 
 void DocWindow::ClearSelection() { AfterEdit(editor->ClearSelection()); }
+
+void DocWindow::Copy() {
+    immij::Clip c;
+    if (editor->Copy(c) && PutClip(c, editor->doc.isIndexZeroTransparent) != noErr) editor->refusal = "There isn't enough memory to copy that.";
+    AfterEdit(PixelRect());
+}
+
+void DocWindow::Cut() {
+    immij::Clip c;
+    if (!editor->Copy(c)) return AfterEdit(PixelRect());
+    if (PutClip(c, editor->doc.isIndexZeroTransparent) != noErr) {
+        editor->refusal = "There isn't enough memory to cut that.";
+        return AfterEdit(PixelRect());
+    }
+    AfterEdit(editor->ClearSelection());
+}
+
+void DocWindow::Paste() {
+    immij::Clip c;
+    const char *problem;
+    if (!GetClip(c, &problem)) return Say(problem);
+    AfterEdit(editor->Paste(c));
+    // Pasted pixels are ready to move.
+    DrawSidebar();
+}
+
+void DocWindow::Flip(bool horizontally) { AfterEdit(editor->Flip(horizontally)); }
 
 
 static void ToolRect(int t, Rect &r) {

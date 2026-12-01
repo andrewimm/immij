@@ -5,6 +5,20 @@
 
 namespace immij {
 
+/// The modern app's weighted distance, which follows how eyes see more than plain RGB.
+static int Distance(const Color &a, const Color &b) {
+    int rm = (a.r + b.r) / 2, dr = a.r - b.r, dg = a.g - b.g, db = a.b - b.b;
+    return (((512 + rm) * dr * dr) >> 8) + 4 * dg * dg + (((767 - rm) * db * db) >> 8);
+}
+
+/// The nearest drawable color, the first of any equally near; 0 if there are none.
+static int Nearest(const std::vector<Color> &colors, const Color &c) {
+    int best = colors.size() > 1 ? 1 : 0;
+    for (int i = 2; i < (int)colors.size(); i++)
+        if (Distance(colors[i], c) < Distance(colors[best], c)) best = i;
+    return best;
+}
+
 Editor::Editor(Document d) : doc(static_cast<Document &&>(d)) {
     // Like the modern app: the top layer, and the first color that isn't index 0.
     layer = (int)doc.layers.size() - 1;
@@ -52,7 +66,7 @@ PixelRect Editor::Pick(PixelPoint p, bool secondaryPick) {
     return PixelRect();
 }
 
-const PixelRect *Editor::Clip(PixelRect &scratch) const {
+const PixelRect *Editor::ClipArea(PixelRect &scratch) const {
     if (!HasSelection()) return nullptr;
     scratch = selection.intersection(PixelRect(0, 0, doc.width, doc.height));
     return &scratch;
@@ -79,7 +93,7 @@ static PixelPoint Snapped(PixelPoint a, PixelPoint b) {
 PixelRect Editor::DrawShape(PixelPoint p, bool constrained) {
     Bitmap cel = Cel(layer, frame);
     PixelRect bounds = cel.bounds(), scratch;
-    const PixelRect *clip = Clip(scratch);
+    const PixelRect *clip = ClipArea(scratch);
     if (!shape.isEmpty()) {
         for (int y = shape.y; y < shape.maxY(); y++)
             memcpy(&cel.at(shape.x, y), &base[(size_t)y * doc.width + shape.x], shape.width);
@@ -177,14 +191,159 @@ PixelRect Editor::Nudge(int dx, int dy) {
 
 PixelRect Editor::ClearSelection() {
     if (stroking) Up();
-    if (!HasSelection() || !CanDraw()) return PixelRect();
+    if (!CanDraw()) return PixelRect();
     Bitmap cel = Cel(layer, frame);
     base = doc.layers[layer].cels[frame].pixels;
-    PixelRect r = selection.intersection(cel.bounds());
+    PixelRect r = HasSelection() ? selection.intersection(cel.bounds()) : cel.bounds();
     FillRect(cel, r, 0);
     dirty = r;
     Commit("Clear");
     return r;
+}
+
+/// The selection within the canvas, or all of it.
+static PixelRect Area(const Editor &e) {
+    PixelRect bounds(0, 0, e.doc.width, e.doc.height);
+    return e.HasSelection() ? e.selection.intersection(bounds) : bounds;
+}
+
+bool Editor::Copy(Clip &out) {
+    if (stroking) Up();
+    refusal = nullptr;
+    if (doc.layers[layer].isTiles()) {
+        refusal = "Tile layers can't be copied here yet.";
+        return false;
+    }
+    PixelRect r = Area(*this);
+    if (r.isEmpty()) return false;
+    out = Clip();
+    out.x = r.x, out.y = r.y, out.width = r.width, out.height = r.height;
+    out.colors = doc.colors;
+    const Bytes &pixels = doc.layers[layer].cels[frame].pixels;
+    if (pixels.empty()) {
+        out.pixels.assign((size_t)r.width * r.height, 0);
+    } else {
+        for (int y = r.y; y < r.maxY(); y++) {
+            const uint8_t *row = &pixels[(size_t)y * doc.width + r.x];
+            out.pixels.insert(out.pixels.end(), row, row + r.width);
+        }
+    }
+    return true;
+}
+
+PixelRect Editor::Cut(Clip &out) {
+    if (!Copy(out)) return PixelRect();
+    return ClearSelection();
+}
+
+static bool SameColors(const std::vector<Color> &a, const std::vector<Color> &b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); i++)
+        if (a[i].r != b[i].r || a[i].g != b[i].g || a[i].b != b[i].b) return false;
+    return true;
+}
+
+PixelRect Editor::Paste(const Clip &c) {
+    if (stroking) Up();
+    if (!CanDraw()) return PixelRect();
+    if (c.width <= 0 || c.height <= 0 || c.pixels.size() != (size_t)c.width * c.height) return PixelRect();
+    Lifted l;
+    l.valid = true, l.layer = layer, l.frame = frame;
+    l.content = c.pixels;
+    if (!SameColors(c.colors, doc.colors)) {
+        uint8_t table[256];
+        for (int i = 0; i < 256; i++)
+            table[i] = (uint8_t)(i == 0 || i >= (int)c.colors.size() ? 0 : Nearest(doc.colors, c.colors[i]));
+        for (uint8_t &v : l.content) v = table[v];
+    }
+    // A clip from a bigger canvas could land entirely out of view.
+    PixelRect bounds(0, 0, doc.width, doc.height);
+    l.rect = PixelRect(c.x, c.y, c.width, c.height);
+    if (l.rect.intersection(bounds).isEmpty()) l.rect.x = l.rect.y = 0;
+    Cel(layer, frame);
+    base = doc.layers[layer].cels[frame].pixels;
+    l.ground = base;
+    dirty = PixelRect();
+    PixelRect changed = Place(l, PixelRect());
+    Commit("Paste");
+    lifted = l;
+    selection = l.rect;
+    DropInvisibleSelection();
+    tool = kMove;
+    return changed;
+}
+
+PixelRect Editor::Flip(bool horizontally) {
+    if (stroking) Up();
+    if (!CanDraw()) return PixelRect();
+    Bitmap cel = Cel(layer, frame);
+    base = doc.layers[layer].cels[frame].pixels;
+    PixelRect r = Area(*this);
+    if (r.isEmpty()) return PixelRect();
+    if (horizontally) {
+        for (int y = r.y; y < r.maxY(); y++)
+            for (int a = r.x, b = r.maxX() - 1; a < b; a++, b--) std::swap(cel.at(a, y), cel.at(b, y));
+    } else {
+        for (int a = r.y, b = r.maxY() - 1; a < b; a++, b--)
+            for (int x = r.x; x < r.maxX(); x++) std::swap(cel.at(x, a), cel.at(x, b));
+    }
+    dirty = r;
+    Commit(horizontally ? "Flip Horizontal" : "Flip Vertical");
+    return r;
+}
+
+static void Put16(Bytes &out, int v) {
+    out.push_back((uint8_t)(v >> 8));
+    out.push_back((uint8_t)v);
+}
+
+Bytes ClipData(const Clip &c) {
+    Bytes out;
+    Put16(out, c.x), Put16(out, c.y), Put16(out, c.width), Put16(out, c.height), Put16(out, (int)c.colors.size());
+    for (const Color &k : c.colors) out.push_back(k.r), out.push_back(k.g), out.push_back(k.b);
+    out.insert(out.end(), c.pixels.begin(), c.pixels.end());
+    return out;
+}
+
+bool ReadClip(const uint8_t *data, size_t length, Clip &out) {
+    if (length < 10) return false;
+    auto get = [&](int i) { return data[i] << 8 | data[i + 1]; };
+    int width = get(4), height = get(6), count = get(8);
+    if (width < 1 || width > 4096 || height < 1 || height > 4096 || count < 1 || count > 256) return false;
+    if (length != 10 + (size_t)count * 3 + (size_t)width * height) return false;
+    out = Clip();
+    out.x = (int16_t)get(0), out.y = (int16_t)get(2), out.width = width, out.height = height;
+    for (int i = 0; i < count; i++) out.colors.push_back({data[10 + i * 3], data[11 + i * 3], data[12 + i * 3]});
+    out.pixels.assign(data + 10 + count * 3, data + length);
+    return true;
+}
+
+ImageResult ClipFromRGB(const uint8_t *pixels, int width, int height, long rowBytes, Clip &out) {
+    if (width < 1 || width > 4096 || height < 1 || height > 4096) return kImageTooLarge;
+    out = Clip();
+    out.width = width, out.height = height;
+    out.colors.push_back({0, 0, 0});
+    out.pixels.reserve((size_t)width * height);
+    uint32_t keys[256];
+    int last = -1;
+    for (int y = 0; y < height; y++) {
+        const uint8_t *p = pixels + y * rowBytes;
+        for (int x = 0; x < width; x++, p += 4) {
+            uint32_t key = (uint32_t)p[1] << 16 | p[2] << 8 | p[3];
+            int found = last >= 0 && keys[last] == key ? last : -1;
+            for (int i = 1; found < 0 && i < (int)out.colors.size(); i++)
+                if (keys[i] == key) found = i;
+            if (found < 0) {
+                if (out.colors.size() == 256) return kImageTooManyColors;
+                found = (int)out.colors.size();
+                keys[found] = key;
+                out.colors.push_back({p[1], p[2], p[3]});
+            }
+            last = found;
+            out.pixels.push_back((uint8_t)found);
+        }
+    }
+    return kImageOK;
 }
 
 PixelRect Editor::Down(PixelPoint p, bool isSecondary, bool shift, bool option) {
@@ -227,7 +386,7 @@ PixelRect Editor::Down(PixelPoint p, bool isSecondary, bool shift, bool option) 
         return DrawShape(p, shift);
     }
     if (strokeTool == kFill) {
-        FloodFill(cel, p, index, contiguous, Clip(scratch));
+        FloodFill(cel, p, index, contiguous, ClipArea(scratch));
         dirty = cel.bounds();
         stroking = true;
         return Up();
@@ -274,7 +433,7 @@ PixelRect Editor::Drag(PixelPoint p, bool shift) {
 PixelRect Editor::Paint(const PixelPoint *points, size_t count) {
     Bitmap cel = Cel(layer, frame);
     PixelRect changed, scratch;
-    const PixelRect *clip = Clip(scratch);
+    const PixelRect *clip = ClipArea(scratch);
     if (brush == 1 && pixelPerfect && strokeTool == kPencil) {
         // The modern app redraws the whole pixel-perfect path on every move; following it a
         // point at a time gives the same pixels for a fraction of the work.
@@ -743,11 +902,6 @@ void Editor::AddColor() {
     foreground = (int)doc.colors.size() - 1;
 }
 
-/// The modern app's weighted distance, which follows how eyes see more than plain RGB.
-static int Distance(const Color &a, const Color &b) {
-    int rm = (a.r + b.r) / 2, dr = a.r - b.r, dg = a.g - b.g, db = a.b - b.b;
-    return (((512 + rm) * dr * dr) >> 8) + 4 * dg * dg + (((767 - rm) * db * db) >> 8);
-}
 
 void Editor::ReplacePalette(const Palette &p, bool matchColors) {
     if (p.colors.empty() || p.colors.size() > 256) return;
@@ -757,11 +911,7 @@ void Editor::ReplacePalette(const Palette &p, bool matchColors) {
         if (i == 0) {
             table[i] = 0;
         } else if (matchColors && i < (int)old.size()) {
-            // The nearest drawable color, the first of any equally near; 0 if there are none.
-            int best = now.size() > 1 ? 1 : 0;
-            for (int c = 2; c < (int)now.size(); c++)
-                if (Distance(now[c], old[i]) < Distance(now[best], old[i])) best = c;
-            table[i] = (uint8_t)best;
+            table[i] = (uint8_t)Nearest(now, old[i]);
         } else {
             table[i] = (uint8_t)(i < (int)now.size() ? i : now.size() - 1);
         }

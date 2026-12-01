@@ -8,6 +8,25 @@
 
 namespace immij {
 
+/// Pixels on the clipboard, with the palette they index and where they were copied from, so
+/// pasting lands them in the same spot and into another document with matching colors.
+struct Clip {
+    int x = 0, y = 0, width = 0, height = 0;
+    Bytes pixels;
+    std::vector<Color> colors;
+};
+
+/// Immij's own clipboard flavor: x, y, width, height and the color count as big-endian 16-bit
+/// numbers (x and y signed), then the colors as RGB, then the pixels.
+Bytes ClipData(const Clip &c);
+bool ReadClip(const uint8_t *data, size_t length, Clip &out);
+
+enum ImageResult { kImageOK, kImageTooLarge, kImageTooManyColors };
+/// A picture from another app, as the modern app imports one: index 0 is left for
+/// transparency, and each other color gets an index in the order it first appears. `pixels`
+/// are 32-bit, xRGB, `rowBytes` apart.
+ImageResult ClipFromRGB(const uint8_t *pixels, int width, int height, long rowBytes, Clip &out);
+
 enum Tool { kPencil, kEraser, kFill, kEyedropper, kLine, kRectangle, kEllipse, kSelect, kMove, kToolCount };
 
 /// One reversible piece of a step.
@@ -66,8 +85,19 @@ public:
     void Deselect() { selection = PixelRect(); }
     /// Moves the selection's pixels, or the whole layer's, by whole pixels.
     PixelRect Nudge(int dx, int dy);
-    /// Clears the selected pixels to index 0.
+    /// Clears the selected pixels, or the whole layer's, to index 0.
     PixelRect ClearSelection();
+
+    // The clipboard, as the modern app's: the selection, or the whole layer.
+    /// False if there's nothing to copy; `refusal` says why.
+    bool Copy(Clip &out);
+    PixelRect Cut(Clip &out);
+    /// Pastes over the layer where the pixels were copied from, or the top left if that's off
+    /// the canvas, ready to move: they're selected and the tool is Move. Colors from another
+    /// palette become this one's nearest.
+    PixelRect Paste(const Clip &clip);
+    /// Mirrors the selection, or the whole layer.
+    PixelRect Flip(bool horizontally);
 
     // Layers. Indices count from the bottom.
     void AddLayer();
@@ -141,7 +171,7 @@ private:
     bool PixelOp(int layer, int frame, const Bytes &base, PixelRect within, Op &op);
     void Commit(const char *name);
     /// The area tools may change: the selection, if there is one, within the canvas.
-    const PixelRect *Clip(PixelRect &scratch) const;
+    const PixelRect *ClipArea(PixelRect &scratch) const;
     PixelRect DrawShape(PixelPoint p, bool constrained);
     PixelRect DragSelection(PixelPoint p, bool constrained);
     /// Pixels lifted for moving: the layer without them, and them, at `rect`.
