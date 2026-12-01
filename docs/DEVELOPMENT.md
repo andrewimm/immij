@@ -93,6 +93,14 @@ The single-file `.imj` format, shared with the classic Mac OS version, is specif
   pixels, which the modern app gives `.imj` files in Finder. Run it on a Mac: it uses `iconutil`.
 - `classic/Emulator/` runs the builds on Mac OS 9 in QEMU and tests them through the real mouse;
   see its README.
+- `classic/Bench/` times what Immij spends its time on (composing the canvas, flattening, strokes,
+  fill, export, saving and opening) at -O3, -O2 and -Os. `r68 classic/Bench/bench.sh` builds
+  them onto `build/Bench.dsk`; `classic/Emulator/bench-run.sh` runs them on Mac OS 9 and lists
+  the results. The apps are built at -Os, a third smaller than at -O3, with the canvas loops
+  and drawing tools marked in `classic/Core/Hot.h` to be built for speed: measured that way,
+  those run as fast as at -O3 and the rest a little slower. Mac OS 9's 68k emulator isn't a
+  68040, and QEMU's speed wanders between runs, so each figure is the fastest of ten tries; a
+  real 68k Mac may yet change the choice.
 
 ### Releases
 

@@ -1,4 +1,5 @@
 #include "Editor.h"
+#include "Hot.h"
 #include <string.h>
 #include <utility>
 #include "MacRoman.h"
@@ -430,7 +431,7 @@ PixelRect Editor::Drag(PixelPoint p, bool shift) {
     return Paint(segment.data() + 1, segment.size() - 1);
 }
 
-PixelRect Editor::Paint(const PixelPoint *points, size_t count) {
+IMMIJ_HOT PixelRect Editor::Paint(const PixelPoint *points, size_t count) {
     Bitmap cel = Cel(layer, frame);
     PixelRect changed, scratch;
     const PixelRect *clip = ClipArea(scratch);
@@ -498,7 +499,7 @@ PixelRect Editor::Up() {
     return dirty;
 }
 
-bool Editor::PixelOp(int l, int f, const Bytes &before, PixelRect within, Op &op) {
+IMMIJ_HOT bool Editor::PixelOp(int l, int f, const Bytes &before, PixelRect within, Op &op) {
     const Bytes &pixels = doc.layers[l].cels[f].pixels;
     int w = doc.width;
     // Shrink to what really changed; a stroke can cover pixels without changing them.

@@ -1,4 +1,5 @@
 #include "DocWindow.h"
+#include "../Core/Hot.h"
 #include <string.h>
 #include "../Compat/Accessors.h"
 #include "../Core/IMJ.h"
@@ -646,7 +647,7 @@ void DocWindow::Undo(bool redo) {
 /// Fills `view`, the visible part of the canvas at screen size, for the screen rectangle
 /// `screen` within it: each sprite pixel becomes a zoom × zoom square, and see-through pixels
 /// become the checkerboard.
-void DocWindow::Compose(const Rect &screen, const Rect &visible, const Rect &canvas) {
+IMMIJ_HOT void DocWindow::Compose(const Rect &screen, const Rect &visible, const Rect &canvas) {
     int w = visible.right - visible.left, h = visible.bottom - visible.top;
     // Onion skins and grids blend colors, which palette indices can't: then the view is 32-bit.
     bool rgb = HasOverlays();
@@ -779,7 +780,7 @@ void DocWindow::UpdateOnionSkins() {
 
 /// Compose, in color: the art over its onion skins, with the grids over both, blended as the
 /// modern app's shader blends them.
-void DocWindow::ComposeRGB(const Rect &screen, const Rect &visible, const Rect &canvas) {
+IMMIJ_HOT void DocWindow::ComposeRGB(const Rect &screen, const Rect &visible, const Rect &canvas) {
     if (onion && !playing) UpdateOnionSkins();
     size_t ghosts = onion && !playing ? skins.size() : 0;
     int gw, gh;

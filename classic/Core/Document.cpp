@@ -1,4 +1,5 @@
 #include "Document.h"
+#include "Hot.h"
 #include <math.h>
 #include <string.h>
 #include "MacRoman.h"
@@ -12,7 +13,7 @@ uint16_t TicksFor(int ms) {
 
 uint16_t MillisecondsFor(int ticks) { return (uint16_t)((ticks * 1000 + 30) / 60); }
 
-void Document::Flatten(int frame, uint8_t *out, int left, int top, int right, int bottom) const {
+IMMIJ_HOT void Document::Flatten(int frame, uint8_t *out, int left, int top, int right, int bottom) const {
     if (left < 0) left = 0;
     if (top < 0) top = 0;
     if (right > width) right = width;
@@ -44,7 +45,7 @@ uint8_t Document::PixelAt(int l, int frame, int x, int y) const {
     return 0;
 }
 
-void Document::DrawLayer(int l, int frame, uint8_t *out, int left, int top, int right, int bottom) const {
+IMMIJ_HOT void Document::DrawLayer(int l, int frame, uint8_t *out, int left, int top, int right, int bottom) const {
     const Cel &cel = layers[l].cels[frame];
     if (!cel.pixels.empty()) {
         for (int y = top; y < bottom; y++) {

@@ -30,9 +30,11 @@ VERS
 # Rewritten only when it changes, so an unchanged version doesn't rebuild the resources.
 cmp -s build/Version.r.new build/Version.r && rm build/Version.r.new || mv build/Version.r.new build/Version.r
 
+# Built for size, but for the canvas loops: see Core/Hot.h.
 for target in m68k:m68k-apple-macos/cmake/retro68 ppc:powerpc-apple-macos/cmake/retroppc carbon:powerpc-apple-macos/cmake/retrocarbon; do
     name=${target%%:*}
-    cmake -S App -B build/app-$name -DCMAKE_TOOLCHAIN_FILE=$T/${target#*:}.toolchain.cmake -DCMAKE_BUILD_TYPE=Release > build/app-$name.log 2>&1 || { tail -20 build/app-$name.log; exit 1; }
+    cmake -S App -B build/app-$name -DCMAKE_TOOLCHAIN_FILE=$T/${target#*:}.toolchain.cmake -DCMAKE_BUILD_TYPE=Release \
+        "-DCMAKE_CXX_FLAGS_RELEASE=-Os -DNDEBUG" > build/app-$name.log 2>&1 || { tail -20 build/app-$name.log; exit 1; }
     cmake --build build/app-$name -j4 >> build/app-$name.log 2>&1 || { grep -E "error|warning" build/app-$name.log | head -30; exit 1; }
     echo "$name: $(wc -c < build/app-$name/Immij.bin) bytes"
 done

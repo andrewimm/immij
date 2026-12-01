@@ -12,10 +12,11 @@ wait_for() {
   while ((SECONDS < end)); do [ "$(probe "$1" "$2")" = "$3" ] && return 0; perl -e 'select(undef,undef,undef,2)'; done
   echo "timed out waiting for $3 at $1,$2"; return 1
 }
+# boot [disk]: the CD is immij.dsk unless another is given.
 boot() {
   # Only one Mac at a time: they'd share the monitor socket.
   pkill -f "qemu-system-ppc.*Immij classic" && perl -e 'select(undef,undef,undef,2)'
-  "$E/run.sh" immij.dsk > qemu-run.log 2>&1 &
+  "$E/run.sh" "${1:-immij.dsk}" > qemu-run.log 2>&1 &
   for i in $(seq 1 60); do [ -S monitor.sock ] && break; perl -e 'select(undef,undef,undef,0.5)'; done
   wait_for 200 74 "204 204 255" 240 || exit 1
   perl -e 'select(undef,undef,undef,3)'

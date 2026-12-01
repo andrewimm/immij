@@ -1,4 +1,5 @@
 #include "Drawing.h"
+#include "Hot.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,7 +25,7 @@ PixelRect PixelRect::united(const PixelRect &o) const {
     return PixelRect(left, top, Max(maxX(), o.maxX()) - left, Max(maxY(), o.maxY()) - top);
 }
 
-void AppendLine(PixelPoint a, PixelPoint b, Path &out) {
+IMMIJ_HOT void AppendLine(PixelPoint a, PixelPoint b, Path &out) {
     int dx = abs(b.x - a.x), dy = -abs(b.y - a.y);
     int sx = a.x < b.x ? 1 : -1, sy = a.y < b.y ? 1 : -1;
     int err = dx + dy;
@@ -38,13 +39,13 @@ void AppendLine(PixelPoint a, PixelPoint b, Path &out) {
     }
 }
 
-Path Line(PixelPoint a, PixelPoint b) {
+IMMIJ_HOT Path Line(PixelPoint a, PixelPoint b) {
     Path out;
     AppendLine(a, b, out);
     return out;
 }
 
-Path PixelPerfect(const Path &path) {
+IMMIJ_HOT Path PixelPerfect(const Path &path) {
     Path out;
     for (const PixelPoint &p : path) {
         if (!out.empty() && p == out.back()) continue;
@@ -63,12 +64,12 @@ PixelRect BrushRect(PixelPoint p, int size) { return PixelRect(p.x - (size - 1) 
 
 static PixelRect Area(const Bitmap &b, const PixelRect *clip) { return clip ? clip->intersection(b.bounds()) : b.bounds(); }
 
-void FillRect(Bitmap &b, const PixelRect &r, uint8_t index) {
+IMMIJ_HOT void FillRect(Bitmap &b, const PixelRect &r, uint8_t index) {
     PixelRect v = r.intersection(b.bounds());
     for (int y = v.y; y < v.maxY(); y++) memset(&b.at(v.x, y), index, v.width);
 }
 
-void Stamp(Bitmap &b, const PixelPoint *points, size_t count, int brush, uint8_t index, const PixelRect *clip) {
+IMMIJ_HOT void Stamp(Bitmap &b, const PixelPoint *points, size_t count, int brush, uint8_t index, const PixelRect *clip) {
     PixelRect area = Area(b, clip);
     if (area.isEmpty()) return;
     for (size_t i = 0; i < count; i++) {
@@ -80,12 +81,12 @@ void Stamp(Bitmap &b, const PixelPoint *points, size_t count, int brush, uint8_t
     }
 }
 
-static void FillSpan(Bitmap &b, int left, int right, int y, uint8_t index, const PixelRect &area) {
+IMMIJ_HOT static void FillSpan(Bitmap &b, int left, int right, int y, uint8_t index, const PixelRect &area) {
     int l = Max(left, area.x), r = Min(right, area.maxX() - 1);
     if (l <= r) memset(&b.at(l, y), index, r - l + 1);
 }
 
-void DrawRectangle(Bitmap &b, const PixelRect &r, bool filled, uint8_t index, const PixelRect *clip) {
+IMMIJ_HOT void DrawRectangle(Bitmap &b, const PixelRect &r, bool filled, uint8_t index, const PixelRect *clip) {
     PixelRect area = Area(b, clip), visible = r.intersection(area);
     if (visible.isEmpty()) return;
     for (int y = visible.y; y < visible.maxY(); y++) {
@@ -122,7 +123,7 @@ struct EllipseRows {
 };
 }  // namespace
 
-void DrawEllipse(Bitmap &b, const PixelRect &r, bool filled, uint8_t index, const PixelRect *clip) {
+IMMIJ_HOT void DrawEllipse(Bitmap &b, const PixelRect &r, bool filled, uint8_t index, const PixelRect *clip) {
     PixelRect area = Area(b, clip), visible = r.intersection(area);
     if (visible.isEmpty()) return;
     EllipseRows rows = {r.width, r.height};
@@ -143,7 +144,7 @@ void DrawEllipse(Bitmap &b, const PixelRect &r, bool filled, uint8_t index, cons
     }
 }
 
-void FloodFill(Bitmap &b, PixelPoint start, uint8_t index, bool contiguous, const PixelRect *clip) {
+IMMIJ_HOT void FloodFill(Bitmap &b, PixelPoint start, uint8_t index, bool contiguous, const PixelRect *clip) {
     PixelRect area = Area(b, clip);
     if (!area.contains(start)) return;
     uint8_t target = b.at(start.x, start.y);

@@ -64,6 +64,8 @@ and opens samples.
   a GIF at 200%, TIFF, a PNG sequence and a grid spritesheet), copies the files off the
   emulator's disk to a new `build/vm/exported-*` folder, and checks with `exportcheck.cpp` that
   each is byte for byte what the core exports on the host, with its Mac file type and creator.
+- `bench-run.sh` boots with `build/vm/Bench.dsk` as the CD (`classic/Bench/bench.sh` makes it),
+  runs each build of the benchmark in turn, and prints their timings side by side.
 - `roundtrip.sh` makes a sprite in Immij on Mac OS 9 (`roundtrip.py`: New, draw, Canvas Size,
   Save As), then copies it out of the emulator's disk, which macOS mounts read-only, to
   `build/vm/Roundtrip.imj` for the Swift core to check.
