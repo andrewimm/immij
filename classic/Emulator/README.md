@@ -57,6 +57,9 @@ and opens samples.
   the Immij disk, exports it to the Desktop and loads the export back, then undoes it all.
 - `viewtest.py` turns grids and onion skins on and off from the View menu, including its
   submenus, and checks where lines and tinted ghosts fall on the canvas.
+- `previewtest.py` opens the floating Preview window and checks it follows drawing behind it, plays
+  while the canvas stays put (even while drawing), scales, and closes; and Actual Size and Zoom to
+  Fit.
 - `cliptest.py` copies, pastes, cuts, flips and clears through the Edit and Sprite menus.
 - `librarytest.py` saves a palette to the library, replaces with it, starts a new sprite with it
   from File > New's pop-up, and removes it.

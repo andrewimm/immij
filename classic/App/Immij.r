@@ -76,6 +76,8 @@ resource 'MENU' (131) {
     {
         "Zoom In", noIcon, "+", noMark, plain;
         "Zoom Out", noIcon, "-", noMark, plain;
+        "Actual Size", noIcon, "1", noMark, plain;
+        "Zoom to Fit", noIcon, "0", noMark, plain;
         "-", noIcon, noKey, noMark, plain;
         "Show Grids", noIcon, "'", noMark, plain;
         "Guide Grid", noIcon, noKey, noMark, plain;  /* Tile Grid on a tile layer */
@@ -84,7 +86,20 @@ resource 'MENU' (131) {
         "-", noIcon, noKey, noMark, plain;
         "Onion Skin", noIcon, noKey, noMark, plain;
         "Onion Before", noIcon, "\0x1B", "\0x8C", plain;  /* MENU 140 */
-        "Onion After", noIcon, "\0x1B", "\0x8D", plain   /* MENU 141 */
+        "Onion After", noIcon, "\0x1B", "\0x8D", plain;  /* MENU 141 */
+        "-", noIcon, noKey, noMark, plain;
+        "Show Preview", noIcon, noKey, noMark, plain;  /* or Hide Preview */
+        "Preview Scale", noIcon, "\0x1B", "\0x92", plain  /* MENU 146 */
+    }
+};
+
+resource 'MENU' (146) {
+    146, textMenuProc, allEnabled, enabled, "Preview Scale",
+    {
+        "100%", noIcon, noKey, noMark, plain;
+        "200%", noIcon, noKey, noMark, plain;
+        "300%", noIcon, noKey, noMark, plain;
+        "400%", noIcon, noKey, noMark, plain
     }
 };
 

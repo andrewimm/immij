@@ -108,3 +108,18 @@ inline bool ShiftHeld() {
     GetKeys(keys);
     return keys[56 / 8] & (1 << (56 % 8));
 }
+
+/// The window behind this one, and a window's outline and visibility: the WindowRecord's fields on
+/// classic, calls under Carbon, which Multiversal doesn't declare.
+#if TARGET_API_MAC_CARBON
+extern "C" pascal WindowRef GetNextWindow(WindowRef w);
+extern "C" pascal OSStatus GetWindowRegion(WindowRef w, UInt16 which, RgnHandle out);
+extern "C" pascal Boolean IsWindowVisible(WindowRef w);
+inline WindowRef NextWindow(WindowRef w) { return GetNextWindow(w); }
+inline void WindowOutline(WindowRef w, RgnHandle out) { GetWindowRegion(w, 32 /* kWindowStructureRgn */, out); }
+inline bool WindowVisible(WindowRef w) { return IsWindowVisible(w); }
+#else
+inline WindowRef NextWindow(WindowRef w) { return (WindowRef)((WindowPeek)w)->nextWindow; }
+inline void WindowOutline(WindowRef w, RgnHandle out) { CopyRgn(((WindowPeek)w)->strucRgn, out); }
+inline bool WindowVisible(WindowRef w) { return ((WindowPeek)w)->visible; }
+#endif

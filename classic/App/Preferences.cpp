@@ -16,6 +16,7 @@ static uint32_t gGrids = immij::kGridsStandard & ~immij::kGridStagePixels;
 static uint32_t gGrids = immij::kGridsStandard;
 #endif
 static ExportOptions gExport;
+static PreviewChoices gPreview;
 
 static bool PreferencesFile(FSSpec &file) {
     short vRefNum;
@@ -26,9 +27,10 @@ static bool PreferencesFile(FSSpec &file) {
 }
 
 // The file: the grids as a big-endian 32-bit number, then the export choices a byte each:
-// format, scale, layout, sheet columns, spacing, margin, tile columns, maps, all frames. Older
-// files stop after the grids; anything out of range reads as the default.
-enum { kExportBytes = 9 };
+// format, scale, layout, sheet columns, spacing, margin, tile columns, maps, all frames; then the
+// Preview window: open, scale, placed, and its left and top as big-endian 16-bit numbers. Older
+// files stop sooner; anything out of range reads as the default.
+enum { kExportBytes = 9, kPreviewBytes = 7 };
 
 static int Within(int v, int lo, int hi, int otherwise) { return v >= lo && v <= hi ? v : otherwise; }
 
@@ -52,6 +54,13 @@ static void Load() {
     o.maps = (immij::MapFormat)Within(e[7], 0, 1, immij::kMapTiled);
     o.allFrames = e[8] == 1;
     gExport = o;
+    if (d.size() < 4 + kExportBytes + kPreviewBytes) return;
+    const uint8_t *v = &d[4 + kExportBytes];
+    gPreview.open = v[0] == 1;
+    gPreview.scale = Within(v[1], 1, 4, 2);
+    gPreview.placed = v[2] == 1;
+    gPreview.left = (short)(v[3] << 8 | v[4]);
+    gPreview.top = (short)(v[5] << 8 | v[6]);
 }
 
 static void Save() {
@@ -60,7 +69,9 @@ static void Save() {
     const ExportOptions &o = gExport;
     immij::Bytes d = {(uint8_t)(gGrids >> 24), (uint8_t)(gGrids >> 16), (uint8_t)(gGrids >> 8), (uint8_t)gGrids,
                       (uint8_t)o.format, (uint8_t)o.scale, (uint8_t)o.sheet.layout, (uint8_t)o.sheet.columns, (uint8_t)o.sheet.spacing,
-                      (uint8_t)o.sheet.margin, (uint8_t)o.tileColumns, (uint8_t)o.maps, (uint8_t)o.allFrames};
+                      (uint8_t)o.sheet.margin, (uint8_t)o.tileColumns, (uint8_t)o.maps, (uint8_t)o.allFrames,
+                      (uint8_t)gPreview.open, (uint8_t)gPreview.scale, (uint8_t)gPreview.placed, (uint8_t)(gPreview.left >> 8),
+                      (uint8_t)gPreview.left, (uint8_t)(gPreview.top >> 8), (uint8_t)gPreview.top};
     SaveWholeFile(file, d, kPreferencesType, kCreator);
 }
 
@@ -91,5 +102,18 @@ void SetExportChoices(const ExportOptions &chosen) {
         o.allFrames == g.allFrames)
         return;
     gExport = o;
+    Save();
+}
+
+PreviewChoices PreviewPlace() {
+    Load();
+    return gPreview;
+}
+
+void SetPreviewPlace(const PreviewChoices &p) {
+    Load();
+    const PreviewChoices &g = gPreview;
+    if (p.open == g.open && p.scale == g.scale && p.placed == g.placed && p.left == g.left && p.top == g.top) return;
+    gPreview = p;
     Save();
 }

@@ -14,6 +14,7 @@ public:
     static DocWindow *From(WindowRef w);
     /// Handles an update event for any of the app's windows, including while a dialog is up.
     static void Update(WindowRef w);
+    /// The front document window: the first in the window list, past the Preview.
     static DocWindow *Front();
     static DocWindow *First() { return windows; }
     /// The smallest a window can be and still show every control.
@@ -27,7 +28,7 @@ public:
     bool Close();
     void Draw();
     void Resized();
-    void Activate(bool active);
+    void Activate(bool on);
     bool Save(bool choosing);
     bool HasChanges() const { return editor->changeCount != savedCount; }
 
@@ -50,6 +51,9 @@ public:
     void TogglePlaying();
     bool IsPlaying() const { return playing; }
     void ZoomBy(int direction);
+    /// View > Actual Size is SetZoom(1).
+    void SetZoom(int zoom);
+    void ZoomToFit();
     void SetTool(immij::Tool t);
     void SetLayer(int layer);
     void Undo(bool redo);
@@ -73,6 +77,24 @@ public:
     void Export();
 
     immij::Editor &Edits() { return *editor; }
+    const immij::Editor &Edits() const { return *editor; }
+
+    // For the Preview window.
+    const immij::Document &Doc() const { return editor->doc; }
+    /// The palette as QuickDraw has it, with two more entries for the checkerboard.
+    CTabHandle Colors() const { return colors; }
+    const uint8_t *CheckerIndices() const { return checker; }
+    /// The canvas's frame, flattened.
+    const immij::Bytes &Flat() const { return flat; }
+    /// The frame the preview shows: the canvas's, or while it plays there, its own.
+    int PreviewFrame() const;
+    /// The preview opened or closed: playing moves between it and the canvas.
+    void PreviewToggled();
+    /// Makes the front document the active one, and the rest inactive: with a floating window in
+    /// front, the Window Manager can't tell which that is. None is active in the background.
+    static void SyncActivation(bool appActive);
+    /// Different for every window ever opened, unlike its address.
+    unsigned long Serial() const { return serial; }
 
     // The View menu, as the modern app's. Which grids are drawn holds for every window and is
     // remembered (Preferences.h); hiding them all, the guide size and onion skins are each window's.
@@ -185,6 +207,9 @@ private:
     UInt32 clickWhen = 0;  // when the click being handled happened
     UInt32 lastClick = 0;
     int lastRow = -1;
+    bool active = false;
+    int playFrame = 0;  // while playing in the preview
+    unsigned long serial = 0;
     bool hidesGrids = false, onion = false;
     int guideSize = 8, onionBefore = 1, onionAfter = 1;
     // The onion skins showing, and their frames flattened, as of `onionKey`.

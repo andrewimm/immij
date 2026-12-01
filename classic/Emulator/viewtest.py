@@ -52,19 +52,19 @@ SLOW = os.environ.get('IMMIJ_68K') == '1'
 img = vm.screen()
 if SLOW:
     check('68k starts without the pixel grid', gray(edge(3, 2, img)), str(edge(3, 2, img)))
-    choose(6, 1)                         # Pixel Grid
+    choose(8, 1)                         # Pixel Grid
     img = vm.screen()
 check('the pixel grid shows' + ('' if SLOW else ' by default'), tinted(edge(3, 2, img)) and gray(center(3, 2, img)),
       str([edge(3, 2, img), center(3, 2, img)]))
-choose(6, 1)                             # Pixel Grid
+choose(8, 1)                             # Pixel Grid
 img = vm.screen()
 check('View > Pixel Grid hides it', gray(edge(3, 2, img)), str(edge(3, 2, img)))
 
-choose(5, 1)                             # Guide Grid
+choose(7, 1)                             # Guide Grid
 img = vm.screen()
 check('View > Guide Grid draws a line every 8 pixels', blue(edge(8, 2, img)) and blue(edge(16, 2, img)) and gray(edge(4, 2, img)),
       str([edge(x, 2, img) for x in (4, 8, 16)]))
-choose(7, 1, sub=2)                      # Guide Size > 16
+choose(9, 1, sub=2)                      # Guide Size > 16
 img = vm.screen()
 check('Guide Size > 16 spaces them out', gray(edge(8, 2, img)) and blue(edge(16, 2, img)), str([edge(x, 2, img) for x in (8, 16)]))
 vm.key("meta_l-apostrophe"); time.sleep(1.5)
@@ -73,7 +73,7 @@ check('Show Grids hides them all', gray(edge(16, 2, img)))
 vm.key("meta_l-apostrophe"); time.sleep(1.5)
 img = vm.screen()
 check('and shows them again', blue(edge(16, 2, img)))
-choose(5, 1)                             # Guide Grid, off again
+choose(7, 1)                             # Guide Grid, off again
 shot('guides')
 
 # Onion skins, from frame 2: pixels clear in it but drawn in frame 1 go red, in frame 3 blue.
@@ -83,7 +83,7 @@ def ghosts():
     cs = [center(x, y, img) for y in range(32) for x in range(32)]
     return sum(c[0] > c[2] + 15 for c in cs if not gray(c)), sum(c[2] > c[0] + 15 for c in cs if not gray(c))
 red0, blue0 = ghosts()
-choose(9, 2)                             # Onion Skin
+choose(11, 2)                             # Onion Skin
 red1, blue1 = ghosts()
 shot('onionskin')
 check('View > Onion Skin ghosts the frames before and after', red1 > red0 + 5 and blue1 > blue0 + 5, str((red0, blue0, red1, blue1)))
@@ -92,15 +92,15 @@ img = vm.screen()
 vm.goto(400, 300); vm.button(False); time.sleep(1)
 away()
 mark = lambda y: any(vm.pixel(img, x, y + dy)[0] < 80 for x in range(113, 124) for dy in range(-4, 5))
-check('the menu checks Onion Skin', mark(item_y(9, 2)) and not mark(item_y(6, 1)))
-choose(10, 2, sub=1)                     # Onion Before > None
+check('the menu checks Onion Skin', mark(item_y(11, 2)) and not mark(item_y(8, 1)))
+choose(12, 2, sub=1)                     # Onion Before > None
 red2, blue2 = ghosts()
 # Where a red ghost lay over a blue one, the blue now shows on its own.
 check('Onion Before > None leaves only the blue', red2 == red0 and blue2 >= blue1, str((red0, blue0, red1, blue1, red2, blue2)))
-choose(9, 2)                             # Onion Skin, off
+choose(11, 2)                             # Onion Skin, off
 red3, blue3 = ghosts()
 check('and turning it off clears them', (red3, blue3) == (red0, blue0), str((red3, blue3)))
 vm.key('comma'); time.sleep(1)
 if not SLOW:
-    choose(6, 1)                         # Pixel Grid back on, as later tests expect
+    choose(8, 1)                         # Pixel Grid back on, as later tests expect
 print('%d of %d passed' % (sum(results), len(results)))

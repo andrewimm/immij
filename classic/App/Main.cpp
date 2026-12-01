@@ -7,16 +7,18 @@
 #include "Files.h"
 #include "Library.h"
 #include "Clipboard.h"
+#include "Preview.h"
 #include <string.h>
 
 enum { kMenuBar = 128, kAppleMenu = 128, kFileMenu = 129, kEditMenu = 130, kViewMenu = 131, kLayerMenu = 132, kFrameMenu = 133, kPaletteMenu = 134,
-       kSpriteMenu = 135, kReplaceMenu = 136, kRemoveFromLibraryMenu = 137, kGuideSizeMenu = 139, kOnionBeforeMenu, kOnionAfterMenu };
+       kSpriteMenu = 135, kReplaceMenu = 136, kRemoveFromLibraryMenu = 137, kGuideSizeMenu = 139, kOnionBeforeMenu, kOnionAfterMenu,
+       kPreviewScaleMenu = 146 };
 enum { kAboutItem = 1 };
 enum { kNewItem = 1, kOpenItem = 2, kCloseItem = 3, kSaveItem = 5, kSaveAsItem = 6, kExportItem = 7, kQuitItem = 9 };
 enum { kCanvasSizeItem = 1, kFlipHorizontalItem = 3, kFlipVerticalItem };
 enum { kUndoItem = 1, kRedoItem = 2, kCutItem = 4, kCopyItem, kPasteItem, kClearItem, kSelectAllItem = 9, kDeselectItem = 10 };
-enum { kZoomInItem = 1, kZoomOutItem = 2, kShowGridsItem = 4, kStageGridItem, kPixelGridItem, kGuideSizeItem, kOnionSkinItem = 9,
-       kOnionBeforeItem, kOnionAfterItem };
+enum { kZoomInItem = 1, kZoomOutItem, kActualSizeItem, kZoomToFitItem, kShowGridsItem = 6, kStageGridItem, kPixelGridItem, kGuideSizeItem,
+       kOnionSkinItem = 11, kOnionBeforeItem, kOnionAfterItem, kPreviewItem = 15, kPreviewScaleItem };
 enum { kAddLayerItem = 1, kDuplicateLayerItem, kMergeDownItem, kDeleteLayerItem, kRenameLayerItem = 6, kHideLayerItem, kLockLayerItem,
        kLayerListStart = 10 };
 enum { kEditColorItem = 1, kAddColorItem, kRemoveColorItem, kReplaceItem = 5, kLoadPaletteItem, kSaveToLibraryItem = 8,
@@ -76,6 +78,8 @@ static void UpdateMenus() {
         Enable(kViewMenu, kOnionAfterItem, d->ShowsOnionSkin());
         for (short i = 0; i < immij::kGuideSizeCount; i++)
             CheckMenuItem(GetMenuHandle(kGuideSizeMenu), i + 1, immij::kGuideSizes[i] == d->GuideSize());
+        SetMenuItemText(view, kPreviewItem, Preview::IsOpen() ? "\pHide Preview" : "\pShow Preview");
+        for (short i = 1; i <= 4; i++) CheckMenuItem(GetMenuHandle(kPreviewScaleMenu), i, i == Preview::Scale());
         for (short i = 0; i <= immij::kOnionReach; i++) {
             CheckMenuItem(GetMenuHandle(kOnionBeforeMenu), i + 1, i == d->OnionBefore());
             CheckMenuItem(GetMenuHandle(kOnionAfterMenu), i + 1, i == d->OnionAfter());
@@ -104,7 +108,8 @@ static void UpdateMenus() {
 
     // Undo and Redo name what they'd do. Without a selection, Cut, Copy and Clear take the whole
     // layer, as the modern app's do. A desk accessory in front gets the lot.
-    bool desk = !d && FrontWindow();
+    // A desk accessory's window has a negative kind; the Preview isn't one.
+    bool desk = !d && FrontWindow() && GetWindowKind(FrontWindow()) < 0;
     Enable(kEditMenu, kUndoItem, (d && d->Edits().CanUndo()) || desk);
     Enable(kEditMenu, kRedoItem, d && d->Edits().CanRedo());
     SetItemText(kEditMenu, kUndoItem, "Undo", d ? d->Edits().UndoName() : "");
@@ -198,10 +203,16 @@ static void DoMenu(long choice) {
         if (!d) break;
         if (item == kZoomInItem) d->ZoomBy(1);
         else if (item == kZoomOutItem) d->ZoomBy(-1);
+        else if (item == kActualSizeItem) d->SetZoom(1);
+        else if (item == kZoomToFitItem) d->ZoomToFit();
         else if (item == kShowGridsItem) d->SetShowsGrids(!d->ShowsGrids());
         else if (item == kStageGridItem) d->SetShowsStageGrid(!d->ShowsStageGrid());
         else if (item == kPixelGridItem) d->SetShowsPixelGrid(!d->ShowsPixelGrid());
         else if (item == kOnionSkinItem) d->SetShowsOnionSkin(!d->ShowsOnionSkin());
+        else if (item == kPreviewItem) Preview::SetOpen(!Preview::IsOpen());
+        break;
+    case kPreviewScaleMenu:
+        Preview::SetScale(item);
         break;
     case kGuideSizeMenu:
         if (d && item >= 1 && item <= immij::kGuideSizeCount) d->SetGuideSize(immij::kGuideSizes[item - 1]);
@@ -281,6 +292,7 @@ static void HandleMouse(const EventRecord &e) {
     WindowRef window;
     short part = FindWindow(e.where, &window);
     DocWindow *d = DocWindow::From(window);
+    if (Preview::Is(window)) return Preview::Click(e.where, part);
     switch (part) {
     case inMenuBar:
         UpdateMenus();
@@ -323,8 +335,9 @@ static void HandleMouse(const EventRecord &e) {
         if (TrackGoAway(window, e.where) && d) d->Close(), UpdateMenus();
         break;
     case inContent:
-        if (window != FrontWindow()) SelectWindow(window);
-        else if (d) d->Click(e.where, e.modifiers, e.when);
+        // The front document, even with the Preview floating over it, takes the click.
+        if (!d || d != DocWindow::Front()) SelectWindow(window);
+        else d->Click(e.where, e.modifiers, e.when);
         break;
     }
 }
@@ -361,7 +374,7 @@ static void HandleKey(const EventRecord &e) {
 /// A crosshair over a canvas, the arrow everywhere else.
 static void AdjustCursor(Point where) {
     WindowRef w;
-    DocWindow *d = FindWindow(where, &w) == inContent && w == FrontWindow() ? DocWindow::From(w) : nullptr;
+    DocWindow *d = FindWindow(where, &w) == inContent && DocWindow::From(w) == DocWindow::Front() ? DocWindow::From(w) : nullptr;
     if (d && d->IsOverCanvas(where)) {
         static CursHandle cross = GetCursor(crossCursor);
         if (cross) SetCursor(*cross);
@@ -427,13 +440,14 @@ int main() {
     // Palette's submenus, filled from the library.
     InsertMenu(GetMenu(kReplaceMenu), -1 /* hierMenu */);
     InsertMenu(GetMenu(kRemoveFromLibraryMenu), -1);
-    for (short id : {kGuideSizeMenu, kOnionBeforeMenu, kOnionAfterMenu}) InsertMenu(GetMenu(id), -1);
+    for (short id : {kGuideSizeMenu, kOnionBeforeMenu, kOnionAfterMenu, kPreviewScaleMenu}) InsertMenu(GetMenu(id), -1);
     RefreshLibraryMenus();
 #if !TARGET_API_MAC_CARBON
     AppendResMenu(GetMenuHandle(kAppleMenu), 'DRVR');
 #endif
     DrawMenuBar();
     InstallAppleEvents();
+    Preview::Start();
 
     while (!gQuit) {
         EventRecord e;
@@ -451,6 +465,10 @@ int main() {
             case updateEvt:
                 DocWindow::Update((WindowRef)e.message);
                 break;
+            case osEvt:
+                // Going to the background, or coming back: the app deactivates its own windows.
+                if ((e.message >> 24 & 0xFF) == 1 /* suspendResumeMessage */) Preview::Suspend(!(e.message & 1 /* resumeFlag */));
+                break;
             case activateEvt:
                 if (DocWindow *d = DocWindow::From((WindowRef)e.message)) d->Activate(e.modifiers & activeFlag);
                 // The menu bar follows the front window.
@@ -461,6 +479,8 @@ int main() {
                 break;
             }
         }
+        // Whatever happened, the Preview floats in front, and only the front document is active.
+        Preview::KeepInFront();
         DocWindow::Tick();
     }
     return 0;

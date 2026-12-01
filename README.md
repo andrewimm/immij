@@ -158,13 +158,14 @@ processor back to everyone else. It comes in three flavors:
 It draws (pencil, eraser, fill, eyedropper, with undo), cuts, copies, pastes and flips, trading
 pictures with the Scrapbook and every other app through the clipboard, edits the palette in Apple's
 own Color Picker, swaps in GIMP and JASC palettes from the web of today, keeps a library of
-favorites for new sprites, has layers, a timeline, playback, onion skins and grids, and exports
-everything the modern app does: PNGs, animated GIFs and PNGs, TIFFs, spritesheets and tile maps.
-Documents are `.imj` files, a format designed as if Immij had shipped on a floppy in 1997 and has
-been quietly growing ever since. The tests make the classic app save files byte for byte the same as
-the modern Swift code does. The 68k build fits on a floppy with room left over for your screensaver.
-Get them from [Releases](https://github.com/andrewimm/immij/releases): disk images for emulators,
-BlueSCSI and CDs, a floppy, BinHex for StuffIt Expander, and a disk image for Tiger.
+favorites for new sprites, has layers, a timeline, onion skins, grids and a floating preview that
+plays while you draw, and exports everything the modern app does: PNGs, animated GIFs and PNGs,
+TIFFs, spritesheets and tile maps. Documents are `.imj` files, a format designed as if Immij had
+shipped on a floppy in 1997 and has been quietly growing ever since. The tests make the classic app
+save files byte for byte the same as the modern Swift code does. The 68k build fits on a floppy with
+room left over for your screensaver. Get them from
+[Releases](https://github.com/andrewimm/immij/releases): disk images for emulators, BlueSCSI and
+CDs, a floppy, BinHex for StuffIt Expander, and a disk image for Tiger.
 
 <p align="center">
   <img width="640" height="480" src=".github/classic-finder.png"

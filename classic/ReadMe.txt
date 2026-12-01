@@ -31,6 +31,9 @@ THE BASICS
   M, V        select, move
   , and .     previous and next frame
 
+View > Show Preview floats a small window that plays the
+animation while you keep drawing.
+
 Documents are .imj files. The modern Immij for macOS opens
 them too, so your sprites can travel forward in time.
 

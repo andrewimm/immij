@@ -1,8 +1,8 @@
 #!/bin/bash
 # all.sh <app> [carbon]: boots a clean Mac, launches the app whose name starts with <app>, and
 # runs every test: drawing, the panels, scrolling and the palette, shapes, menus, grids and onion
-# skins, the clipboard, palettes and the library. Pass `carbon` for the Carbon build, whose Open
-# dialog starts on the Desktop.
+# skins, the preview, the clipboard, palettes and the library. Pass `carbon` for the Carbon build,
+# whose Open dialog starts on the Desktop.
 # A Mac that sleeps mid-run freezes the emulator, and the run fails in odd ways: keep it awake.
 [ -z "$IMMIJ_AWAKE" ] && IMMIJ_AWAKE=1 exec caffeinate -ims "$0" "$@"
 source "$(dirname "$0")/common.sh"
@@ -20,6 +20,8 @@ run "()"; python3 -I "$E/menutest.py" | grep -E "FAIL|passed" | sed 's/^/menus: 
 key meta_l-w pause meta_l-d pause pause
 [[ $1 == *6* ]] && export IMMIJ_68K=1
 run "()"; python3 -I "$E/viewtest.py" | grep -E "FAIL|passed" | sed 's/^/grids and onion skins: /'
+key meta_l-w pause meta_l-d pause pause
+run "()"; python3 -I "$E/previewtest.py" | grep -E "FAIL|passed" | sed 's/^/preview and zoom: /'
 key meta_l-w pause meta_l-d pause pause
 run "()"; python3 -I "$E/cliptest.py" | grep -E "FAIL|passed" | sed 's/^/clipboard and flips: /'
 key meta_l-w pause meta_l-d pause pause

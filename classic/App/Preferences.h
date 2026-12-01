@@ -1,5 +1,5 @@
 // Immij Preferences, in the system's Preferences folder: settings that hold for every window and
-// between launches. Which grids are drawn, and the last export's choices.
+// between launches. Which grids are drawn, the last export's choices, and the Preview window.
 #pragma once
 #include <stdint.h>
 #include "../Core/Export.h"
@@ -12,3 +12,13 @@ void SetGrids(uint32_t grids);
 /// Export's last choices, everything but the frame, which is the window's.
 immij::ExportOptions ExportChoices();
 void SetExportChoices(const immij::ExportOptions &o);
+
+/// The Preview window: open, its scale, and where its top left was, in global coordinates.
+struct PreviewChoices {
+    bool open = false;
+    int scale = 2;
+    bool placed = false;  // false until it's first been put somewhere
+    short left = 0, top = 0;
+};
+PreviewChoices PreviewPlace();
+void SetPreviewPlace(const PreviewChoices &p);

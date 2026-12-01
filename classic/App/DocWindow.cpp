@@ -10,6 +10,7 @@
 #include "Clipboard.h"
 #include "Preferences.h"
 #include "ExportDialog.h"
+#include "Preview.h"
 
 using namespace immij;
 
@@ -86,12 +87,37 @@ DocWindow *DocWindow::From(WindowRef w) {
 }
 
 void DocWindow::Update(WindowRef w) {
+    if (Preview::Is(w)) return Preview::Update();
     BeginUpdate(w);
     if (DocWindow *d = From(w)) d->Draw();
     EndUpdate(w);
 }
 
-DocWindow *DocWindow::Front() { return From(FrontWindow()); }
+DocWindow *DocWindow::Front() {
+    for (WindowRef w = FrontWindow(); w; w = NextWindow(w))
+        if (DocWindow *d = From(w)) return WindowVisible(w) ? d : nullptr;
+    return nullptr;
+}
+
+void DocWindow::SyncActivation(bool appActive) {
+    DocWindow *front = appActive ? Front() : nullptr;
+    for (DocWindow *d = windows; d; d = d->next) {
+        bool should = d == front;
+        if (d->active == should) continue;
+        HiliteWindow(d->window, should);
+        d->Activate(should);
+    }
+}
+
+int DocWindow::PreviewFrame() const {
+    int n = (int)editor->doc.frames.size();
+    return playing && Preview::Shows(this) && playFrame < n ? playFrame : editor->frame;
+}
+
+void DocWindow::PreviewToggled() {
+    playFrame = editor->frame;
+    if (playing) nextTick = TickCount() + editor->doc.frames[editor->frame].ticks;
+}
 
 void DocWindow::MinimumSize(short *width, short *height) {
     *width = kMinTimeline + kSidebar + kLayers;
@@ -175,6 +201,8 @@ DocWindow *DocWindow::New() {
 
 DocWindow *DocWindow::Show(Document doc, const FSSpec *spec, ConstStr255Param title, const char *text) {
     DocWindow *d = new DocWindow;
+    static unsigned long serials = 0;
+    d->serial = ++serials;
     if (spec) {
         d->file = *spec;
     } else {
@@ -505,6 +533,7 @@ void DocWindow::SetFrame(int f) {
     if (firstFrame != first) DrawTimeline();
     else UpdateTimeline(was, f);
     UpdateLayerThumbnails();
+    Preview::Changed(this);
 }
 
 void DocWindow::Changed() {
@@ -528,7 +557,10 @@ void DocWindow::Changed() {
 
 void DocWindow::TogglePlaying() {
     playing = !playing && editor->doc.frames.size() > 1;
+    playFrame = editor->frame;
     if (playing) nextTick = TickCount() + editor->doc.frames[editor->frame].ticks;
+    // Stopping puts the preview back on the canvas's frame.
+    Preview::Changed(this);
     SetPortWindowPort(window);
     Rect b;
     TimelineButton(Timeline(), 1, b);
@@ -550,9 +582,19 @@ UInt32 DocWindow::SleepTicks() {
 void DocWindow::Tick() {
     UInt32 now = TickCount();
     for (DocWindow *d = windows; d; d = d->next) {
-        if (d->playing && now >= d->nextTick) d->Step(1);
+        if (d->playing && now >= d->nextTick) {
+            if (Preview::Shows(d)) {
+                // The preview plays; the canvas stays where it is, to draw on.
+                int n = (int)d->editor->doc.frames.size();
+                d->playFrame = (d->playFrame + 1) % n;
+                d->nextTick = now + d->editor->doc.frames[d->playFrame].ticks;
+                Preview::Changed(d);
+            } else {
+                d->Step(1);
+            }
+        }
         // The front window's ants march every eighth of a second.
-        if (d->editor->HasSelection() && d->window == FrontWindow() && now >= d->antsTick) {
+        if (d->editor->HasSelection() && d == Front() && now >= d->antsTick) {
             d->antsPhase = (d->antsPhase + 1) & 7;
             d->antsTick = now + 8;
             d->DrawMarquee();
@@ -565,15 +607,32 @@ void DocWindow::ZoomBy(int direction) {
     int i = 0;
     while (i < kZoomCount - 1 && kZooms[i] < zoom) i++;
     i += direction;
-    if (i < 0 || i >= kZoomCount) return;
+    if (i >= 0 && i < kZoomCount) SetZoom(kZooms[i]);
+}
+
+void DocWindow::SetZoom(int z) {
+    if (z == zoom) return;
     // Keep the middle of the view in the middle.
     Rect area = CanvasArea();
     int cx = scrollX + (area.right - area.left) / 2, cy = scrollY + (area.bottom - area.top) / 2;
-    scrollX = cx * kZooms[i] / zoom - (area.right - area.left) / 2;
-    scrollY = cy * kZooms[i] / zoom - (area.bottom - area.top) / 2;
+    scrollX = cx * z / zoom - (area.right - area.left) / 2;
+    scrollY = cy * z / zoom - (area.bottom - area.top) / 2;
     if (scrollX < 0) scrollX = 0;
     if (scrollY < 0) scrollY = 0;
-    zoom = kZooms[i];
+    zoom = z;
+    Resized();
+}
+
+void DocWindow::ZoomToFit() {
+    // The largest zoom that shows the whole sprite; whole numbers only, so every pixel is the same
+    // size, as the modern app does.
+    Rect area = CanvasArea();
+    int fit = 1;
+    for (int i = 0; i < kZoomCount; i++)
+        if (editor->doc.width * kZooms[i] <= area.right - area.left && editor->doc.height * kZooms[i] <= area.bottom - area.top) fit = kZooms[i];
+    scrollX = scrollY = 0;
+    if (fit == zoom) return Resized();
+    zoom = fit;
     Resized();
 }
 
@@ -585,9 +644,10 @@ void DocWindow::Resized() {
     InvalWindowRect(window, &r);
 }
 
-void DocWindow::Activate(bool active) {
+void DocWindow::Activate(bool on) {
+    active = on;
     SetPortWindowPort(window);
-    for (ControlHandle c : bars) HiliteControl(c, active ? 0 : 255);
+    for (ControlHandle c : bars) HiliteControl(c, on ? 0 : 255);
     DrawCaption();
 }
 
@@ -628,14 +688,16 @@ void DocWindow::Undo(bool redo) {
     int frame = editor->frame;
     size_t layers = editor->doc.layers.size(), frames = editor->doc.frames.size();
     PixelRect r = redo ? editor->Redo() : editor->Undo();
-    // Stopping brings back onion skins, all over the canvas.
-    bool stopped = playing && onion;
-    playing = false;
+    // Undo stops playback on the canvas; in the Preview it plays on. Stopping brings back onion
+    // skins, all over the canvas.
+    bool stopped = playing && onion && !Preview::Shows(this);
+    if (!Preview::Shows(this)) playing = false;
     SetPortWindowPort(window);
     bool small = !stopped && (r.width < editor->doc.width || r.height < editor->doc.height);
     if (editor->frame == frame && small && layers == editor->doc.layers.size() && frames == editor->doc.frames.size()) {
         editor->doc.Flatten(frame, flat.data(), r.x, r.y, r.maxX(), r.maxY());
         DrawCanvas(&r);
+        Preview::Changed(this, &r);
         DrawTimeline();
         DrawLayers();
         DrawCaption();
@@ -915,6 +977,7 @@ void DocWindow::AfterEdit(const PixelRect &changed) {
     if (!changed.isEmpty()) {
         editor->doc.Flatten(editor->frame, flat.data(), changed.x, changed.y, changed.maxX(), changed.maxY());
         DrawCanvas(&changed);
+        Preview::Changed(this, &changed);
     }
     SelectionChanged();
     if (!changed.isEmpty()) {
@@ -1740,7 +1803,8 @@ void DocWindow::Click(Point where, short modifiers, UInt32 when) {
 
 /// Follows the mouse until it's released, drawing as it goes, the way classic apps did.
 void DocWindow::Stroke(Point where, short modifiers) {
-    playing = false;
+    // Drawing stops playback on the canvas, which it needs; in the Preview it plays on.
+    if (!Preview::Shows(this)) playing = false;
     bool secondary = modifiers & ControlKey;  // the one-button Mac's right click
     // Before Down: the eyedropper picks as soon as it touches.
     int foreground = editor->foreground, background = editor->background;
@@ -1753,6 +1817,7 @@ void DocWindow::Stroke(Point where, short modifiers) {
         if (!r.isEmpty()) {
             editor->doc.Flatten(editor->frame, flat.data(), r.x, r.y, r.maxX(), r.maxY());
             DrawCanvas(&r);
+            Preview::Changed(this, &r);
         }
         SelectionChanged();
         FlushWindow(window);
